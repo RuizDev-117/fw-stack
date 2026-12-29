@@ -59,6 +59,17 @@ fw-mode: the device resets when <what you see>
 
 The agent reads the brief and the datasheet, writes a test first, tries to break its own code, and shows you the real output. If the hardware changes, edit `brief.md` and run `/fw-start` again.
 
+## Next project
+
+Clone fw-stack once; install it in each project. Every project gets its own copy of the brief, rules and settings, so projects do not affect each other.
+
+```bash
+mkdir other-firmware && cd other-firmware && git init     # next to fw-stack
+../fw-stack/install.sh .
+```
+
+Several boards connected, updates or two tasks at once: [guide, section 13](docs/GUIDE.md#13-several-projects).
+
 ## What happens without asking
 
 | When | What |

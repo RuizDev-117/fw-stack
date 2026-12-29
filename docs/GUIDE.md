@@ -196,7 +196,43 @@ When you correct the agent twice for the same thing:
 
 Keep `AGENTS.md` under ~100 lines: everything in it costs context in every session.
 
-## 13. Troubleshooting
+## 13. Several projects
+
+One clone of fw-stack serves every project; `install.sh` copies the kit into each one. Open one terminal per project and run `claude` inside its folder: each session loads only the rules, skills and hooks of that folder.
+
+```
+work/
+├── fw-stack/     the kit; no firmware is developed here
+├── project-a/    its own brief.md, .agents/, docs/, core/ …
+└── project-b/
+```
+
+**What projects can still share**
+
+| Resource | Risk | Do this |
+|---|---|---|
+| USB port | Two boards connected: the wrong one is flashed | Set `FW_PORT` in each `.agents/fw.env`, with a path that survives reconnection (on Linux, `/dev/serial/by-id/…`). Do not export it in your shell: the exported value overrides every project |
+| SDK | Projects need different versions | `BUILD_CMD` loads its own SDK version instead of relying on the shell |
+| Models | Filling the inventory again | Copy `.agents/models.toml` from another project, then `python3 tools/agents/roles.py sync-claude` |
+
+**Update.** Each project keeps the version it was installed with; `git pull` in fw-stack changes no project. Commit first, then review the result with `git diff`:
+
+```bash
+cd fw-stack && git pull
+cd ../project-a && ../fw-stack/install.sh . --force
+```
+
+**Two tasks in the same project.** Two agents in one folder overwrite each other's files. Give the second one a worktree, another folder of the same repository on its own branch. The kit must be committed first, or the new folder will not have it:
+
+```bash
+cd project-a
+git worktree add ../project-a-uart -b uart
+cd ../project-a-uart && claude
+```
+
+When the branch is merged: `git worktree remove ../project-a-uart`. Only one of them can use the board at a time.
+
+## 14. Troubleshooting
 
 | Symptom | Fix |
 |---|---|

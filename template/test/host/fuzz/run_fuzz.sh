@@ -10,8 +10,10 @@ cmake --preset fuzz >/dev/null
 cmake --build --preset fuzz
 
 status=0
+ran=0
 for bin in build/fuzz/fuzz_*; do
   [ -x "$bin" ] || continue
+  ran=1
   name="$(basename "$bin")"
   corpus="fuzz/corpus/$name"
   mkdir -p "$corpus"
@@ -21,4 +23,5 @@ for bin in build/fuzz/fuzz_*; do
     status=1
   fi
 done
+[ "$ran" -eq 1 ] || echo "no fuzz targets (fuzz/fuzz_*.c): add one per function that consumes external bytes"
 exit "$status"

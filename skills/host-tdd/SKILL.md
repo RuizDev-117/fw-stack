@@ -33,4 +33,4 @@ Parsers, protocol codecs, state machines, filters, controllers (PID), ring buffe
 - Uninitialised memory: initialise structures from `0xCD`-filled memory and verify init resets everything.
 
 ## Add properties, not only examples
-When a rule holds for all inputs (round-trip, invariants, idempotence, monotonicity), write a property test that checks it over thousands of seeded random inputs. See `docs/TESTING.md` §4.
+When a rule holds for all inputs (round-trip, invariants, idempotence, monotonicity), write a property test that checks it over thousands of seeded random inputs.

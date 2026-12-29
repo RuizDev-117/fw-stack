@@ -12,11 +12,14 @@ jobs:
   host:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
       - name: Tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y ninja-build clang clang-tidy cppcheck doxygen
+          sudo apt-get install -y ninja-build clang clang-tidy clang-format cppcheck doxygen
           pip install gcovr lizard
       - name: Claude Code subagents up to date
         if: hashFiles('.claude/agents/*.md') != ''
@@ -36,10 +39,11 @@ jobs:
           bash -c "$MUTATION_CMD"
       - name: Gate logs
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: gate-logs
           path: .agents/gate-logs/
+          include-hidden-files: true
 
   firmware:
     runs-on: ubuntu-latest
@@ -48,7 +52,7 @@ jobs:
     # BUILD_CMD in .agents/fw.env must set up its own SDK environment.
     if: ${{ vars.FW_BUILD_ENABLED == 'true' }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Build firmware
         shell: bash
         run: |

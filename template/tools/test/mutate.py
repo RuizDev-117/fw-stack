@@ -17,6 +17,7 @@ Requires a host build that already passes (run it once before mutating).
 from __future__ import annotations
 
 import argparse
+import os
 import re
 import shutil
 import signal
@@ -116,6 +117,10 @@ def main() -> int:
         if not p.is_file():
             print(f"not found: {p}", file=sys.stderr)
             return 2
+        if p.with_suffix(p.suffix + ".mutbak").exists():
+            print(f"{p}.mutbak exists: an earlier run was killed and {p} may still hold a mutant.\n"
+                  f"Restore it (mv {p}.mutbak {p}) and run again.", file=sys.stderr)
+            return 2
 
     if run(args.build, args.timeout * 5) != 0 or run(args.test, args.timeout) != 0:
         print("baseline build/tests fail; fix them before mutation testing", file=sys.stderr)
@@ -125,7 +130,7 @@ def main() -> int:
     for p, b in backups.items():
         shutil.copy2(p, b)
 
-    def restore(*_: object) -> None:
+    def restore() -> None:
         # copyfile (not copy2/move): the restored file must get a NEW mtime, otherwise
         # the build system keeps the object compiled from the last mutant.
         for p, b in backups.items():
@@ -133,7 +138,12 @@ def main() -> int:
                 shutil.copyfile(b, p)
                 b.unlink()
 
-    signal.signal(signal.SIGINT, lambda *_: (restore(), sys.exit(130)))
+    def on_signal(signum: int, _: object) -> None:
+        restore()
+        os._exit(128 + signum)
+
+    for sig in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):   # SIGTERM: gate timeout
+        signal.signal(sig, on_signal)
 
     mutants = [m for p in paths for m in generate(p)]
     if args.max:

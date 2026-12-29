@@ -56,6 +56,7 @@ template/      project files: AGENTS.md, .agents config, tools, test/host, docs/
 adapters/      harness glue: Claude Code (primary), Gemini CLI
 docs/          GUIDE, TESTING, MODEL-ROLES, harness/
 examples/      frame-parser: a verified example of every testing layer
+tests/         selftest.sh: installs the kit into scratch projects and checks it (run in CI)
 install.sh     installer
 ```
 

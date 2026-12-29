@@ -9,7 +9,7 @@ status=0
 if [ "${#files[@]}" -gt 0 ]; then
   tools/gates/check_file.sh "${files[@]}" || status=1
 fi
-if printf '%s\n' "$staged" | grep -qE '^(docs/spec/|docs/reference/INDEX\.md|\.agents/guard\.conf)'; then
+if printf '%s\n' "$staged" | grep -qE '^(docs/spec/|docs/reference/INDEX\.md|\.agents/(guard|checks)\.conf)'; then
   python3 tools/spec/check_spec.py || status=1
 fi
 [ "$status" -ne 0 ] && echo "pre-commit: fix the issues above (or commit --no-verify with a reason)." >&2

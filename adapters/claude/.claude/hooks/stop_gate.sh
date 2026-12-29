@@ -6,7 +6,7 @@ input="$(cat)"
 active="$(printf '%s' "$input" | python3 -c 'import json,sys; print(json.load(sys.stdin).get("stop_hook_active", False))' 2>/dev/null)"
 cd "$CLAUDE_PROJECT_DIR" || exit 0
 
-changed="$(git status --porcelain -- '*.c' '*.h' '*.cpp' '*.hpp' '*.cc' 'CMakeLists.txt' '*.cmake' 'docs/spec/*' 2>/dev/null)"
+changed="$(git status --porcelain -- '*.c' '*.h' '*.cpp' '*.hpp' '*.cc' 'CMakeLists.txt' '*.cmake' 2>/dev/null)"
 [ -z "$changed" ] && exit 0
 
 if out="$(tools/gates/gate.sh quick 2>&1)"; then

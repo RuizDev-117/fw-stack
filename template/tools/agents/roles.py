@@ -31,6 +31,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 CONFIG = ROOT / ".agents" / "models.toml"
+MAX_ARG = 100_000
 INHERIT = 3  # exit code: caller must do the work in the current session
 
 
@@ -46,7 +47,7 @@ def harness_available(cfg: dict, name: str) -> bool:
     return bool(h) and shutil.which(h["cmd"][0]) is not None
 
 
-def candidates(cfg: dict, role: str, exclude: set[str]) -> list[dict]:
+def candidates(cfg: dict, role: str, exclude: set[str], installed_only: bool = True) -> list[dict]:
     spec = cfg["role"][role]
     needs = set(spec.get("needs", []))
     out = [
@@ -54,7 +55,7 @@ def candidates(cfg: dict, role: str, exclude: set[str]) -> list[dict]:
         if m.get("enabled", True)
         and needs <= set(m.get("tags", []))
         and m["id"] not in exclude
-        and harness_available(cfg, m["harness"])
+        and (not installed_only or harness_available(cfg, m["harness"]))
     ]
     if spec.get("prefer", "best") == "cheap":
         out.sort(key=lambda m: (m.get("cost", 5), -m.get("rank", 5)))
@@ -63,12 +64,14 @@ def candidates(cfg: dict, role: str, exclude: set[str]) -> list[dict]:
     return out
 
 
-def resolve(cfg: dict, role: str, exclude: set[str]) -> list[dict]:
+def resolve(cfg: dict, role: str, exclude: set[str], installed_only: bool = True) -> list[dict]:
+    """Models for a role. Without an explicit exclude, policy.author is kept out of author-excluded roles."""
+    exclude = exclude or set(cfg.get("policy", {}).get("author", []))
     if role not in cfg.get("role", {}):
         sys.exit(f"unknown role '{role}'; defined: {', '.join(cfg.get('role', {}))}")
     spec, policy = cfg["role"][role], cfg.get("policy", {})
     size = min(int(spec.get("panel", 1)), int(policy.get("max_panel", 3)))
-    pool = candidates(cfg, role, exclude if spec.get("exclude_author") else set())
+    pool = candidates(cfg, role, exclude if spec.get("exclude_author") else set(), installed_only)
     if policy.get("diversity", "provider") == "provider" and size > 1:
         picked, seen = [], set()
         for m in pool:                       # first pass: one per provider, in preference order
@@ -138,6 +141,10 @@ def cmd_run(cfg: dict, a: argparse.Namespace) -> int:
     prompt = Path(a.prompt_file).read_text()
     out = Path(a.out or ROOT / ".agents" / "runs" / f"{datetime.now():%Y%m%d-%H%M%S}-{a.role}")
     out.mkdir(parents=True, exist_ok=True)
+    if len(prompt.encode()) > MAX_ARG:                   # the OS limits one argument to 128 KiB
+        brief = (out / "prompt.txt").resolve()
+        brief.write_text(prompt)
+        prompt = f"Read the file {brief} in full and follow the instructions in it."
 
     def one(m: dict) -> tuple[str, int]:
         safe = re.sub(r"[^\w.-]", "_", m["id"])
@@ -168,13 +175,14 @@ def render_claude_agents(cfg: dict, exclude: set[str]) -> dict[str, str]:
 
     A role resolved to three Claude-harness models yields <name>, <name>-2, <name>-3, each
     pinned to a different model. Seats served by other harnesses stay reachable through
-    `roles.py run`. A role with no Claude-harness model yields one subagent with model: inherit.
+    `roles.py run`. Output depends only on the repository, not on which CLIs this machine has,
+    so CI can check it. A role with no Claude-harness model yields one subagent with model: inherit.
     """
     out: dict[str, str] = {}
     for f in sorted((ROOT / ".agents" / "agents").glob("*.md")):
         text = f.read_text()
         m = re.search(r"^role:\s*(\S+)\s*$", text, re.M)
-        seats = [x for x in resolve(cfg, m.group(1), exclude) if x["harness"] == "claude"] if m else []
+        seats = [x for x in resolve(cfg, m.group(1), exclude, installed_only=False) if x["harness"] == "claude"] if m else []
         models = [x.get("alias", x["id"]) for x in seats] or ["inherit"]
         for i, model in enumerate(models, start=1):
             name = f.stem if i == 1 else f"{f.stem}-{i}"
@@ -186,8 +194,7 @@ def render_claude_agents(cfg: dict, exclude: set[str]) -> dict[str, str]:
 
 def cmd_sync_claude(cfg: dict, a: argparse.Namespace) -> int:
     dst = ROOT / ".claude" / "agents"
-    exclude = set(a.exclude) or set(cfg.get("policy", {}).get("author", []))
-    wanted = render_claude_agents(cfg, exclude)
+    wanted = render_claude_agents(cfg, set(a.exclude))
     current = {p.name: p.read_text() for p in dst.glob("*.md") if GENERATED in p.read_text()} if dst.is_dir() else {}
     if a.check:
         stale = sorted(n for n in set(wanted) | set(current) if wanted.get(n) != current.get(n))
@@ -215,7 +222,7 @@ def main() -> int:
     sc.add_argument("--check", action="store_true", help="exit 1 if .claude/agents differs from what would be generated")
     r = sub.add_parser("resolve")
     r.add_argument("role")
-    r.add_argument("--exclude", action="append", default=[], help="model id to exclude (author)")
+    r.add_argument("--exclude", action="append", default=[], help="model id to exclude; default: policy.author")
     x = sub.add_parser("run")
     x.add_argument("role")
     x.add_argument("--prompt-file", required=True)

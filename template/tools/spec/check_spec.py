@@ -9,6 +9,7 @@ Checks:
   *.md         every REQ-XXX-NNN defined in the spec is listed in 70-verification.md
   citations    every [ID §section] in the spec and in .agents/*.conf names a document
                listed in docs/reference/INDEX.md
+  rules        guard.conf and checks.conf lines are <regex><TAB><text> with a valid regex
   --strict     also: no TODO left, all budget values measured, every host-tested
                requirement has a test whose name contains its ID, [mcu].source set,
                at least one irreversible-operation rule in .agents/guard.conf
@@ -20,6 +21,7 @@ from __future__ import annotations
 
 import argparse
 import re
+import subprocess
 import sys
 import tomllib
 from collections import defaultdict
@@ -27,6 +29,8 @@ from pathlib import Path
 
 REQ = re.compile(r"\bREQ-[A-Z]+-\d{3}\b")
 CITATION = re.compile(r"\[([A-Za-z][A-Za-z0-9_-]*)\s+§")
+SPEC_FILES = ("00-product.md", "10-platform.md", "20-hardware.md", "30-architecture.md",
+              "40-resources.md", "50-communication.md", "60-reliability.md")
 HOST_METHODS = {"unit", "property", "fuzz", "mutation"}
 
 
@@ -143,6 +147,8 @@ def check_traceability(spec: Path, tests: Path, r: Report) -> None:
 
     if not r.strict:
         return
+    if "TODO" in verification.read_text():
+        r.error(f"spec: {verification.name} still contains TODO")
     test_text = "\n".join(p.read_text(errors="ignore") for p in tests.rglob("*") if p.is_file()
                           and p.suffix in {".c", ".cpp", ".py", ".h"}) if tests.is_dir() else ""
     for req, method in sorted(rows.items()):
@@ -176,6 +182,15 @@ def check_sources(spec: Path, reference: Path, agents: Path, r: Report) -> None:
             for cid in CITATION.findall(line):
                 if cid not in ids:
                     r.error(f"sources: {f.name}:{n} cites [{cid} §...] but {cid} is not in INDEX.md")
+    for f in (agents / "guard.conf", agents / "checks.conf"):
+        for n, line in enumerate(f.read_text().splitlines() if f.is_file() else [], start=1):
+            if not line.strip() or line.startswith("#"):
+                continue
+            regex, _, reason = line.partition("\t")
+            if not reason.strip():
+                r.error(f"rules: {f.name}:{n} is not <regex><TAB><text>")
+            elif subprocess.run(["grep", "-qE", "--", regex], input=b"", capture_output=True).returncode > 1:
+                r.error(f"rules: {f.name}:{n} has an invalid regex: {regex}")
     guard = agents / "guard.conf"
     rules = [l for l in guard.read_text().splitlines() if l.strip() and not l.lstrip().startswith("#")] \
         if guard.is_file() else []
@@ -200,6 +215,9 @@ def main() -> int:
         return 2
 
     r = Report(a.strict)
+    for name in SPEC_FILES:
+        if not (spec / name).is_file():
+            r.warn(f"spec: {name} missing")
     for name, fn in (("pins.toml", check_pins), ("budget.toml", check_budget)):
         try:
             fn(spec / name, r)

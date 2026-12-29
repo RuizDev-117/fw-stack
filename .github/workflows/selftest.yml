@@ -1,4 +1,5 @@
-# Self-test of fw-stack: scripts lint, example passes every layer, installer works.
+# Lints the scripts and runs tests/selftest.sh: installs the kit into scratch projects and
+# runs every gate, including the example's tests, fuzzing and mutation testing.
 name: selftest
 
 on:
@@ -10,8 +11,8 @@ jobs:
   selftest:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
       - name: Tools
@@ -20,43 +21,6 @@ jobs:
           sudo apt-get install -y ninja-build clang clang-tidy clang-format cppcheck doxygen shellcheck
           pip install gcovr lizard
       - name: Shellcheck
-        run: shellcheck -S warning install.sh template/tools/gates/*.sh template/test/host/fuzz/*.sh template/.githooks/* adapters/claude/.claude/hooks/*.sh skills/*/scripts/*.sh
-      - name: Example - unit, property, sanitizers
-        working-directory: examples/frame-parser/test/host
-        run: cmake --preset host && cmake --build --preset host && ctest --preset host
-      - name: Example - fuzz
-        working-directory: examples/frame-parser/test/host
-        run: fuzz/run_fuzz.sh 30
-      - name: Example - mutation
-        working-directory: examples/frame-parser
-        run: >
-          python3 ../../template/tools/test/mutate.py --src core/frame.c --src core/timeutil.c
-          --build "cd test/host && cmake --build --preset host"
-          --test "cd test/host && ctest --preset host" --min-score 90
-      - name: Example - spec
-        working-directory: examples/frame-parser
-        run: python3 ../../template/tools/spec/check_spec.py --strict
-      - name: Skills layout
-        run: |
-          python3 - <<'PY'
-          import pathlib, re, sys
-          bad = []
-          for d in sorted(pathlib.Path("skills").iterdir()):
-              f = d / "SKILL.md"
-              m = re.search(r"^name:\s*(\S+)", f.read_text(), re.M) if f.is_file() else None
-              if not m or m.group(1) != d.name:
-                  bad.append(d.name)
-          print("skills:", len(list(pathlib.Path("skills").iterdir())), "bad:", bad)
-          sys.exit(1 if bad else 0)
-          PY
-      - name: Installer (primary harness) and generated subagents
-        run: |
-          mkdir /tmp/proj && git -C /tmp/proj init -q
-          ./install.sh /tmp/proj --ci github
-          cd /tmp/proj && python3 tools/agents/roles.py doctor && python3 tools/spec/check_spec.py
-          python3 tools/agents/roles.py sync-claude --check
-      - name: Installer (all adapters)
-        run: |
-          mkdir /tmp/proj-all && git -C /tmp/proj-all init -q
-          ./install.sh /tmp/proj-all --harness all
-          test -f /tmp/proj-all/GEMINI.md && test -L /tmp/proj-all/.claude/skills
+        run: shellcheck -S warning install.sh tests/*.sh template/tools/gates/*.sh template/test/host/fuzz/*.sh template/.githooks/* adapters/claude/.claude/hooks/*.sh skills/*/scripts/*.sh
+      - name: Self-test
+        run: tests/selftest.sh

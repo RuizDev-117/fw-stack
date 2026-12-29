@@ -5,6 +5,7 @@
 #   full     build + host tests + lint + docs + spec          (definition of done; pre-push)
 #   release  full + coverage + fuzz + mutation + strict spec  (before tagging a release)
 # Env:  GATE_SKIP="BUILD MUTATION" skips steps (e.g. CI jobs without the SDK).
+# Steps that need code skip while core/ or public headers do not exist yet; in release that is a failure.
 # Exit: 0 all steps passed, 1 a step failed, 2 configuration error.
 set -uo pipefail
 
@@ -25,6 +26,18 @@ esac
 # shellcheck disable=SC2034  # read through ${!var} below
 SPEC_STRICT_CMD="${SPEC_CMD:+$SPEC_CMD --strict}"
 
+[ "$level" = release ] && export LINT_STRICT=1
+
+missing_input() {  # missing_input <step> : prints what the step lacks, or nothing
+  case "$1" in
+    HOST_TEST|COVERAGE|FUZZ|MUTATION)
+      [ -n "$(find core -name '*.c' -o -name '*.cpp' 2>/dev/null | head -1)" ] || echo "no sources in core/" ;;
+    DOC)
+      git ls-files -co --exclude-standard -- '*.h' '*.hpp' | grep -qvE '^(test|tools|build|\.agents|\.claude)/' \
+        || echo "no public headers" ;;
+  esac
+}
+
 logdir=".agents/gate-logs"
 mkdir -p "$logdir"
 failed=()
@@ -36,11 +49,24 @@ for step in "${steps[@]}"; do
   fi
   var="${step}_CMD"
   cmd="${!var:-}"
-  if [ -z "$cmd" ]; then
+  if [ -z "$cmd" ] && [ "$level" = release ]; then   # skip on purpose with GATE_SKIP, never by omission
+    echo "$var is empty in .agents/fw.env" >"$logdir/${step,,}.log"
+    printf '  %-12s FAIL (no %s)\n' "$step" "$var"; failed+=("$step")
+    continue
+  elif [ -z "$cmd" ]; then
     printf '  %-12s SKIP (no %s)\n' "$step" "$var"
     continue
   fi
   log="$logdir/${step,,}.log"
+  lack="$(missing_input "$step")"
+  if [ -n "$lack" ]; then
+    if [ "$level" = release ]; then
+      echo "$lack" >"$log"; printf '  %-12s FAIL (%s)\n' "$step" "$lack"; failed+=("$step")
+    else
+      printf '  %-12s SKIP (%s)\n' "$step" "$lack"
+    fi
+    continue
+  fi
   start=$SECONDS
   if timeout "$GATE_TIMEOUT" bash -c "$cmd" >"$log" 2>&1; then
     printf '  %-12s PASS (%ss)\n' "$step" "$((SECONDS - start))"

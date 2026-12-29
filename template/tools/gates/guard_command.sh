@@ -2,6 +2,7 @@
 # Blocks shell commands that cause irreversible damage.
 # Built in: repository protections. Project-specific hardware operations: .agents/guard.conf.
 # Harness-independent. Input: the command as arguments, or JSON on stdin with tool_input.command.
+# A malformed rule blocks every command until it is fixed: a guard that cannot be read must not allow.
 # Exit: 0 allow, 2 block (reason on stderr).
 set -uo pipefail
 
@@ -29,7 +30,13 @@ conf="$root/.agents/guard.conf"
 if [ -f "$conf" ]; then
   while IFS=$'\t' read -r regex reason || [ -n "$regex" ]; do
     case "$regex" in ''|\#*) continue ;; esac
-    echo "$cmd" | grep -qiE -- "$regex" && block "${reason:-rule in .agents/guard.conf}"
+    [ -n "$reason" ] || block "malformed rule in .agents/guard.conf (need <regex><TAB><reason>): $regex"
+    echo "$cmd" | grep -qiE -- "$regex" 2>/dev/null
+    case $? in
+      0) block "$reason" ;;
+      1) ;;
+      *) block "invalid regex in .agents/guard.conf: $regex" ;;
+    esac
   done <"$conf"
 fi
 exit 0

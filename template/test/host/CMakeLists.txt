@@ -38,12 +38,12 @@ target_include_directories(fw_core PUBLIC ${fw_includes})
 fw_apply_warnings(fw_core)
 
 if(FW_FUZZ)
-  # --- Fuzz targets: one executable per fuzz/fuzz_*.c ------------------------
+  # --- Fuzz targets: one executable per fuzz/fuzz_* ------------------------
   if(NOT CMAKE_C_COMPILER_ID MATCHES "Clang")
     message(FATAL_ERROR "FW_FUZZ requires clang (libFuzzer)")
   endif()
   target_compile_options(fw_core PRIVATE -fsanitize=fuzzer-no-link)
-  file(GLOB fuzz_sources CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/fuzz/fuzz_*.c")
+  file(GLOB fuzz_sources CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/fuzz/fuzz_*.c" "${CMAKE_CURRENT_SOURCE_DIR}/fuzz/fuzz_*.cpp")
   foreach(src IN LISTS fuzz_sources)
     get_filename_component(name "${src}" NAME_WE)
     add_executable(${name} "${src}")
@@ -52,16 +52,16 @@ if(FW_FUZZ)
     target_link_options(${name} PRIVATE -fsanitize=fuzzer)
   endforeach()
 else()
-  # --- Unit and property tests: one executable per unit/test_*.c -------------
+  # --- Unit and property tests: one executable per unit/test_* -------------
   include(FetchContent)
   FetchContent_Declare(unity
     GIT_REPOSITORY https://github.com/ThrowTheSwitch/Unity.git
-    GIT_TAG v2.6.0
+    GIT_TAG v2.7.0
     GIT_SHALLOW TRUE)
   FetchContent_MakeAvailable(unity)
 
   enable_testing()
-  file(GLOB test_sources CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/unit/test_*.c")
+  file(GLOB test_sources CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/unit/test_*.c" "${CMAKE_CURRENT_SOURCE_DIR}/unit/test_*.cpp")
   foreach(src IN LISTS test_sources)
     get_filename_component(name "${src}" NAME_WE)
     add_executable(${name} "${src}")

@@ -1,14 +1,14 @@
 # Documents public headers only and fails on any undocumented public symbol.
 # Run from the repository root: mkdir -p build/docs && doxygen Doxyfile
-# Add vendor SDK, generated and third-party folders to EXCLUDE_PATTERNS during fw-plan.
+# Add vendor SDK, generated and third-party folders to EXCLUDE during fw-plan. EXCLUDE is relative to
+# this folder; EXCLUDE_PATTERNS matches absolute paths and could exclude the whole project.
 
 PROJECT_NAME           = "firmware"
 OUTPUT_DIRECTORY       = build/docs
 INPUT                  = .
 FILE_PATTERNS          = *.h *.hpp
 RECURSIVE              = YES
-EXCLUDE_PATTERNS       = */build/* */test/* \
-                         */.agents/* */.claude/* */.git/* */tools/* */_deps/*
+EXCLUDE                = build test tools .agents .claude .git
 
 OPTIMIZE_OUTPUT_FOR_C  = YES
 EXTRACT_ALL            = NO

@@ -1,6 +1,6 @@
 # fw-stack guide
 
-Step by step: install, configure, define the project, develop, test, release. Section 9 describes every file.
+Step by step: install, configure, define the project, develop, test, release. Section 11 describes every file.
 
 ## 1. How it fits together
 
@@ -53,7 +53,7 @@ cd my-firmware-project && git init            # if it is not a repository yet
 ```
 
 The installer:
-- copies the template and the skills (`skills/` → `.agents/skills/`) without overwriting existing files (`--force` to overwrite);
+- copies the template and the skills (`skills/` → `.agents/skills/`) without overwriting existing files; to upgrade, `--force` refreshes the kit's own files (skills, tools, hooks, agent prompts) and never touches your spec, configuration or rules;
 - for Claude Code (default): `CLAUDE.md` (imports `AGENTS.md`), hooks in `.claude/settings.json`, `.claude/skills → .agents/skills`, one subagent per panel seat in `.claude/agents/` ([docs/harness/claude-code.md](harness/claude-code.md));
 - with `--harness codex,cursor,opencode,gemini` (or `all`): Gemini gets `GEMINI.md`; Codex, Cursor, OpenCode and Gemini read `AGENTS.md` (or its import) and `.agents/skills/` natively ([docs/harness/](harness/README.md));
 - sets `git config core.hooksPath .githooks` and adds build and run folders to `.gitignore`;
@@ -81,9 +81,9 @@ If a fact is not in any document, the agent asks you instead of answering from m
 | `.agents/guard.conf` | One rule per irreversible operation of your programming tools (fuses, readout protection, secure boot, permanent locks, destructive erase): `<regex><TAB><reason [ID §section]>`. The guard blocks matching commands |
 | `.agents/checks.conf` | Constructs your code must not use (the RTOS's infinite timeout, aborting error macros on runtime paths…): `<regex><TAB><instruction [ID §section]>`. Checked on every edit and commit |
 | `.clang-tidy` | Add the SDK's error types to `bugprone-unused-return-value.CheckedReturnTypes` |
-| `Doxyfile` | Add SDK, vendor and generated folders to `EXCLUDE_PATTERNS` |
+| `Doxyfile` | Add SDK, vendor and generated folders to `EXCLUDE` |
 
-Move hardware-independent code to `core/` (or set `FW_CORE_DIRS` in `test/host/CMakeLists.txt`). Check: `tools/gates/gate.sh quick`.
+Hardware-independent code lives in `core/`. Until it exists, the gate skips the steps that need it (a release does not). Check: `tools/gates/gate.sh quick`.
 
 ## 6. Configure models
 
@@ -145,7 +145,7 @@ What runs automatically:
 | Event | Claude Code | Git (all harnesses) | CI |
 |---|---|---|---|
 | Shell command | `guard_command.sh` blocks force push, hard reset and every rule in `guard.conf` | — | — |
-| File edited | `check_file.sh`: format, allocation, infinite waits, unsafe libc, Doxygen in `.c` | — | — |
+| File edited | `check_file.sh`: format, allocation, unsafe libc, Doxygen in `.c`, every rule in `checks.conf` | — | — |
 | Agent says "done" | `gate.sh quick` must pass | — | — |
 | Commit | — | `check_file.sh` on staged files; `check_spec.py` when the spec, the reference index or `guard.conf` changed | — |
 | Push | — | `gate.sh full` | `gate.sh release` (host steps), firmware build |
@@ -218,5 +218,7 @@ Keep `AGENTS.md` under ~100 lines: everything in it costs context in every sessi
 | `roles.py run` fails for one harness | check `[harness.*].cmd` flags against `<cli> --help` |
 | Skills not visible in Claude Code | check the `.claude/skills` symlink; re-run `install.sh` |
 | Subagent seats do not match `models.toml` | `python3 tools/agents/roles.py sync-claude`; CI runs `sync-claude --check` |
-| Doxygen gate fails on vendor headers | add their folder to `EXCLUDE_PATTERNS` in `Doxyfile` |
+| Doxygen gate fails on vendor headers | add their folder to `EXCLUDE` in `Doxyfile` |
+| `<file>.mutbak` left in `core/` | a mutation run was killed hard; `mv <file>.mutbak <file>` |
+| Every command is blocked by the guard | a line in `guard.conf` is malformed; `check_spec.py` names it |
 | Mutation run reports "tests fail after restoring" | another process edited sources during the run; re-run on a clean tree |

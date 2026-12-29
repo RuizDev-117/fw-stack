@@ -28,7 +28,7 @@ description: Entry point for any firmware C/C++ task with more than one step - n
 1. Reproduce. If it only happens on hardware, capture it with `verify-on-target`.
 2. Write a host test that fails for the same root cause (`host-tdd`). If timing or hardware makes that impossible, say why.
 3. Fix the cause, not the symptom. Re-run the failing test, then `tools/gates/gate.sh quick`.
-4. Two failed fix attempts → load `attack-premise` before a third. Record refuted approaches as dead ends (`Status: rejected`).
+4. Two failed fix attempts → load `attack-premise` before a third. Log refuted approaches in the decision trail (`show-me-your-work`).
 5. Add the input that triggered the bug to the fuzz corpus or property tests.
 
 **C. Feature / driver**

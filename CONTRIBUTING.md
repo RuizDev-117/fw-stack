@@ -11,9 +11,9 @@
 - One skill does one thing. Its `description` is a trigger condition, not a summary. Folder name = `name` field, lower-case with hyphens.
 - `AGENTS.md` stays short; anything not needed in every session goes into a skill.
 - Skills request roles, never models.
-- Scripts are POSIX bash or Python 3.11 standard library only; they pass `shellcheck -S warning` / run with no third-party packages.
-- Every gate change includes the tested inputs and expected exit codes in the PR description.
-- Example code follows the kit's own rules: it must pass `gate.sh release` in `examples/`.
+- Scripts are bash or Python 3.11 standard library only; they pass `shellcheck -S warning` / run with no third-party packages.
+- Every gate, checker or installer change adds a check to `tests/selftest.sh` that fails without it.
+- Example code follows the kit's own rules: `tests/selftest.sh` runs `gate.sh release` on it.
 
 ## Process
 1. Open an issue with the problem and the proposal.

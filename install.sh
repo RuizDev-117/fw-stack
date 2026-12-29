@@ -4,7 +4,8 @@
 # Usage: ./install.sh <project> [--harness LIST] [--ci github] [--force]
 #   --harness  comma-separated: claude,codex,cursor,gemini,opencode,all   (default: claude)
 #   --ci       github: install .github/workflows/fw-gate.yml
-#   --force    overwrite existing files (default: keep them and report)
+#   --force    upgrade: overwrite the kit's own files (skills, tools, hooks, agent prompts).
+#              Project files (spec, reference, configuration, rules) are never overwritten.
 #
 # Claude Code is the primary harness. Other harnesses use the same files through the
 # adapters described in docs/harness/.
@@ -17,7 +18,7 @@ while [ "$#" -gt 0 ]; do
     --harness) harness="$2"; shift 2 ;;
     --ci) ci="$2"; shift 2 ;;
     --force) force=1; shift ;;
-    -h|--help) sed -n '2,10p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,11p' "$0"; exit 0 ;;
     *) dst="$1"; shift ;;
   esac
 done
@@ -26,13 +27,19 @@ dst="$(cd "$dst" && pwd)"
 [ "$harness" = "all" ] && harness="claude,codex,cursor,gemini,opencode"
 
 copied=0 kept=0
+kit_owned() {
+  case "$1" in
+    .agents/skills/*|.agents/agents/*|tools/*|.githooks/*|.claude/hooks/*|test/host/fuzz/run_fuzz.sh) return 0 ;;
+    *) return 1 ;;
+  esac
+}
 copy_tree() {  # copy_tree <src-dir> <dst-subdir> : copies every file, keeps existing unless --force
   local src="$1" sub="$2" f rel target
   while IFS= read -r -d '' f; do
     rel="${f#"$src"/}"
     case "$rel" in ci/*) continue ;; esac
     target="$dst/${sub:+$sub/}$rel"
-    if [ -e "$target" ] && [ -z "$force" ]; then
+    if [ -e "$target" ] && { [ -z "$force" ] || ! kit_owned "${sub:+$sub/}$rel"; }; then
       echo "  kept: ${sub:+$sub/}$rel"; kept=$((kept + 1)); continue
     fi
     mkdir -p "$(dirname "$target")"
@@ -91,6 +98,7 @@ else
   echo "  git: not a repository; run 'git init && git config core.hooksPath .githooks' later"
 fi
 
+if [ -n "$(tail -c1 "$dst/.gitignore" 2>/dev/null)" ]; then echo >>"$dst/.gitignore"; fi
 for entry in ".agents/runs/" ".agents/gate-logs/" ".agents/trail/" ".verify/" "build/" "test/host/build/" "*.mutbak"; do
   grep -qxF "$entry" "$dst/.gitignore" 2>/dev/null || echo "$entry" >>"$dst/.gitignore"
 done

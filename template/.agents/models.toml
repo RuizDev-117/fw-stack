@@ -1,0 +1,119 @@
+# fw-stack model roles.
+#
+# Skills never name a model. They ask for a ROLE ("review", "break", ...).
+# This file maps roles to the models you actually have, through capability tags.
+# Run the `setup-models` skill to fill the inventory, then:
+#   python3 tools/agents/roles.py doctor
+#
+# Resolution, per role:
+#   1. candidates = enabled models whose tags include every tag in `needs`
+#      and whose harness CLI is installed;
+#   2. drop models listed in --exclude (e.g. the author of the code under review);
+#   3. order by `prefer`: "best" = highest rank first, "cheap" = lowest cost first;
+#   4. take `panel` models; with diversity = "provider", spread them across providers first;
+#   5. no candidate -> `inherit`: the current session does the work itself.
+
+[policy]
+max_panel = 3               # hard cap on parallel models for any role (cost control)
+diversity = "provider"      # "provider" | "none": decorrelate panel errors across vendors
+on_missing = "inherit"      # "inherit" | "fail": behaviour when no model satisfies a role
+
+# ---------------------------------------------------------------------------
+# Harnesses: how to run one prompt non-interactively. {model} is replaced;
+# the prompt is appended as the last argument. Edit flags to match your versions.
+# ---------------------------------------------------------------------------
+[harness.claude]
+cmd = ["claude", "-p", "--model", "{model}"]
+
+[harness.codex]
+cmd = ["codex", "exec", "-m", "{model}"]
+
+[harness.gemini]
+cmd = ["gemini", "-m", "{model}", "-p"]
+
+[harness.opencode]
+cmd = ["opencode", "run", "-m", "{model}"]
+
+# ---------------------------------------------------------------------------
+# Roles: what each job needs. Tags are free-form; keep them few and meaningful:
+#   fast       low latency, fine for reading and running tools
+#   code       writes correct C/C++
+#   reasoning  strong at design trade-offs, root-cause analysis, judgment
+#   review     finds defects in code it did not write
+#   long       large context window (whole components, datasheets)
+# ---------------------------------------------------------------------------
+[role.explore]          # read code, map call graphs, summarise
+needs = ["fast"]
+prefer = "cheap"
+panel = 1
+
+[role.implement]        # write production code
+needs = ["code"]
+prefer = "best"
+panel = 1
+
+[role.reason]           # architecture, trade-offs, root cause; arena candidates
+needs = ["reasoning"]
+prefer = "best"
+panel = 3
+
+[role.review]           # defect-finding panel on a diff
+needs = ["review"]
+prefer = "best"
+panel = 3
+exclude_author = true   # never review your own code
+
+[role.break]            # adversarial test writers
+needs = ["code"]
+prefer = "best"
+panel = 2
+exclude_author = true
+
+[role.judge]            # scores candidates against a rubric
+needs = ["reasoning"]
+prefer = "best"
+panel = 1
+exclude_author = true   # must not have produced any candidate it scores
+
+[role.verify]           # run builds, tests, hardware scripts; collect evidence
+needs = ["fast"]
+prefer = "cheap"
+panel = 1
+
+# ---------------------------------------------------------------------------
+# Inventory: the models you can run. One block per model.
+#   id        exact id the harness CLI accepts
+#   harness   key of a [harness.*] entry
+#   provider  vendor, used for panel diversity
+#   tags      capabilities (see above)
+#   rank      relative strength in YOUR experience, 1..10 (used by prefer = "best")
+#   cost      relative cost, 1..10 (used by prefer = "cheap")
+#   alias     optional: name the harness accepts in native subagent files
+# The entries below are placeholders: replace them with what you have.
+# ---------------------------------------------------------------------------
+[[model]]
+id = "REPLACE-strong-model"
+harness = "claude"
+provider = "vendor-a"
+tags = ["code", "reasoning", "review", "long"]
+rank = 9
+cost = 8
+enabled = false
+
+[[model]]
+id = "REPLACE-fast-model"
+harness = "claude"
+provider = "vendor-a"
+tags = ["fast", "code"]
+rank = 5
+cost = 2
+enabled = false
+
+[[model]]
+id = "REPLACE-second-vendor-model"
+harness = "codex"
+provider = "vendor-b"
+tags = ["code", "reasoning", "review"]
+rank = 8
+cost = 7
+enabled = false

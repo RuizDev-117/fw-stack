@@ -1,0 +1,28 @@
+# Documents public headers only and fails on any undocumented public symbol.
+# Run from the repository root: mkdir -p build/docs && doxygen Doxyfile
+# Add vendor SDK, generated and third-party folders to EXCLUDE_PATTERNS during fw-plan.
+
+PROJECT_NAME           = "firmware"
+OUTPUT_DIRECTORY       = build/docs
+INPUT                  = .
+FILE_PATTERNS          = *.h *.hpp
+RECURSIVE              = YES
+EXCLUDE_PATTERNS       = */build/* */test/* \
+                         */.agents/* */.claude/* */.git/* */tools/* */_deps/*
+
+OPTIMIZE_OUTPUT_FOR_C  = YES
+EXTRACT_ALL            = NO
+EXTRACT_STATIC         = NO
+EXTRACT_PRIVATE        = NO
+JAVADOC_AUTOBRIEF      = NO
+
+QUIET                  = YES
+WARNINGS               = YES
+WARN_IF_UNDOCUMENTED   = YES
+WARN_IF_DOC_ERROR      = YES
+WARN_NO_PARAMDOC       = YES
+WARN_AS_ERROR          = FAIL_ON_WARNINGS
+
+GENERATE_HTML          = YES
+GENERATE_LATEX         = NO
+HTML_OUTPUT            = html

@@ -1,0 +1,8 @@
+.agents/runs/
+.agents/gate-logs/
+.verify/
+build/
+**/test/host/build/
+*.mutbak
+__pycache__/
+.DS_Store

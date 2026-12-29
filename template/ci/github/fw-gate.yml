@@ -1,0 +1,54 @@
+# fw-stack verification in CI. Installed to .github/workflows/ by install.sh --ci github.
+name: fw-gate
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: "17 3 * * *"   # nightly: long fuzzing and mutation
+
+jobs:
+  host:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build clang clang-tidy cppcheck doxygen
+          pip install gcovr lizard
+      - name: Gate (host steps)
+        env:
+          GATE_SKIP: "BUILD MUTATION"
+          FUZZ_SECONDS: "60"
+        run: tools/gates/gate.sh release
+      - name: Mutation and long fuzzing (nightly)
+        if: github.event_name == 'schedule'
+        env:
+          FUZZ_SECONDS: "1800"
+        run: |
+          source .agents/fw.env
+          bash -c "$FUZZ_CMD"
+          bash -c "$MUTATION_CMD"
+      - name: Gate logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: gate-logs
+          path: .agents/gate-logs/
+
+  firmware:
+    runs-on: ubuntu-latest
+    # Provide the SDK pinned in docs/spec/10-platform.md: a container image with
+    # `container: <image>:<pinned version>`, or an install step below.
+    # BUILD_CMD in .agents/fw.env must set up its own SDK environment.
+    if: ${{ vars.FW_BUILD_ENABLED == 'true' }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build firmware
+        shell: bash
+        run: |
+          source .agents/fw.env
+          bash -c "$BUILD_CMD"
+          bash -c "$SIZE_CMD"

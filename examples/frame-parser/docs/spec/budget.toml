@@ -1,0 +1,28 @@
+[memory]
+flash_kb = 1536
+ram_kb = 320
+margin_pct = 25
+[[memory.part]]
+name = "app"
+flash_kb = 900
+ram_kb = 180
+measured = true
+[cpu]
+max_load_pct = 70
+priority_order = "higher-number-higher"
+[[task]]
+name = "link_rx"
+priority = 9
+core = 0
+stack_bytes = 3072
+stack_hwm_bytes = 1100
+period_ms = 2
+wcet_us = 600
+[[task]]
+name = "control"
+priority = 8
+core = 0
+stack_bytes = 4096
+stack_hwm_bytes = 1800
+period_ms = 10
+wcet_us = 3000

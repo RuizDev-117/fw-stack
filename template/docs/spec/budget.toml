@@ -1,0 +1,26 @@
+# Resource budget. Checked by tools/spec/check_spec.py.
+# Estimate first; replace with measured values and set measured = true (required by --strict).
+
+[memory]
+flash_kb = 0          # usable for the application image
+ram_kb = 0            # usable internal RAM
+margin_pct = 25       # reserve that must stay free
+
+# [[memory.part]]
+# name = "app"
+# flash_kb = 0
+# ram_kb = 0
+# measured = false    # from SIZE_CMD or the linker map file
+
+[cpu]
+max_load_pct = 70                     # per core, sum of WCET / period
+priority_order = "higher-number-higher"   # or "lower-number-higher"; from the RTOS docs, cited in 10-platform.md
+
+# [[task]]
+# name = "control"
+# priority = 10
+# core = 0
+# stack_bytes = 4096
+# stack_hwm_bytes = 0   # measured minimum free stack, via the RTOS facility; 0 = not measured
+# period_ms = 10        # 0 = event-driven (excluded from load and rate-monotonic checks)
+# wcet_us = 800         # worst-case execution time per activation, measured on target

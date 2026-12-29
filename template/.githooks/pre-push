@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+# Definition of done before code leaves the machine.
+set -uo pipefail
+cd "$(git rev-parse --show-toplevel)" || exit 1
+exec tools/gates/gate.sh full

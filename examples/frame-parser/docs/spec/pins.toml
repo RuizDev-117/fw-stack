@@ -1,0 +1,43 @@
+# Fictitious part and board, used only to demonstrate check_spec.py.
+
+[mcu]
+part = "EXAMPLE-MCU"
+source = "[DS-EX §3 pin table] [SCH-EX §1]"
+reserved = ["P6", "P7"]
+strapping = ["P2"]
+input_only = ["P9"]
+
+[[pin]]
+pin = "P0"
+signal = "UART_TX"
+dir = "out"
+pull = "none"
+level = "3V3"
+boot_state = "Hi-Z during reset [DS-EX §3.2]; receiver idles high via its own pull-up"
+
+[[pin]]
+pin = "P1"
+signal = "UART_RX"
+dir = "in"
+pull = "up"
+level = "3V3"
+
+[[pin]]
+pin = "P3"
+signal = "STATUS_LED"
+dir = "out"
+level = "3V3"
+boot_state = "Hi-Z during reset [DS-EX §3.2]; LED off"
+
+[[pin]]
+pin = "P4"
+signal = "RELAY_EN"
+dir = "out"
+level = "3V3"
+boot_state = "Hi-Z during reset; external pull-down keeps relay off [SCH-EX §1]"
+
+[[pin]]
+pin = "P9"
+signal = "BUTTON"
+dir = "in"
+pull = "ext-up"

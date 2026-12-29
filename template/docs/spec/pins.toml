@@ -1,0 +1,22 @@
+# Pin assignment. Checked by tools/spec/check_spec.py.
+# One [[pin]] block per used pin. Every list comes from the part's datasheet and the board
+# schematic listed in docs/reference/INDEX.md; `source` cites them (principle-cite-the-source).
+
+[mcu]
+part = "TODO"
+source = ""        # e.g. "[<datasheet ID> §<pin table>] [<schematic ID> §<sheet>]"
+reserved = []      # unusable on this part/board (memory, debug, USB, crystal, on-board functions)
+strapping = []     # sampled at reset (boot mode); usable only with `strapping_ok`
+input_only = []    # cannot drive output
+
+# [[pin]]
+# pin = "<pin name>"            # exactly as in the datasheet
+# signal = "<SIGNAL_NAME>"      # unique signal name
+# dir = "io"                    # in | out | io | analog | power
+# bus = "<bus name>"            # optional
+# pull = "none"                 # none | up | down | ext-<value>
+# level = "3V3"
+# boot_state = ""               # REQUIRED for out/io: pin state during reset/boot and why it is safe
+# strapping_ok = ""             # REQUIRED for strapping pins: why the external circuit cannot break boot
+# shared = false                # true only when several entries intentionally share the pin
+# notes = ""

@@ -17,6 +17,7 @@
 max_panel = 3               # hard cap on parallel models for any role (cost control)
 diversity = "provider"      # "provider" | "none": decorrelate panel errors across vendors
 on_missing = "inherit"      # "inherit" | "fail": behaviour when no model satisfies a role
+author = []                 # model id(s) you code with; kept out of review/break/judge seats
 
 # ---------------------------------------------------------------------------
 # Harnesses: how to run one prompt non-interactively. {model} is replaced;

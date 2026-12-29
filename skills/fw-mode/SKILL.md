@@ -49,7 +49,7 @@ description: Entry point for any firmware C/C++ task with more than one step - n
 **F. Release** → load `release-gate`.
 
 ## 3. Model roles
-Delegate by role, never by model: `python3 tools/agents/roles.py run <role> --prompt-file <f> [--exclude <author>]`.
+Delegate by role, never by model. In Claude Code, spawn the role's native subagents (one per seat, generated in `.claude/agents/`); otherwise `python3 tools/agents/roles.py run <role> --prompt-file <f> [--exclude <author>]`.
 | Work | Role |
 |---|---|
 | Reading large areas, summaries | `explore` |
@@ -60,6 +60,8 @@ Delegate by role, never by model: `python3 tools/agents/roles.py run <role> --pr
 | Scoring candidates | `judge` (exclude every candidate author) |
 | Running builds, tests, hardware | `verify` |
 Exit code 3 = no model for that role: do it in this session.
+
+**Missing capability:** if the harness lacks something a playbook uses (subagents, hooks, parallel runs, a browser), continue without it and state in one line what was skipped and what still enforces the result (git hooks, CI).
 
 ## 4. Principle index
 Open a principle only when its condition holds.

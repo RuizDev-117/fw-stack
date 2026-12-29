@@ -2,19 +2,22 @@
 # Installs fw-stack into an existing firmware project.
 #
 # Usage: ./install.sh <project> [--harness LIST] [--ci github] [--force]
-#   --harness  comma-separated: claude,codex,cursor,gemini,opencode,all   (default: all)
+#   --harness  comma-separated: claude,codex,cursor,gemini,opencode,all   (default: claude)
 #   --ci       github: install .github/workflows/fw-gate.yml
 #   --force    overwrite existing files (default: keep them and report)
+#
+# Claude Code is the primary harness. Other harnesses use the same files through the
+# adapters described in docs/harness/.
 set -euo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"
-dst="" harness="all" ci="" force=""
+dst="" harness="claude" ci="" force=""
 while [ "$#" -gt 0 ]; do
   case "$1" in
     --harness) harness="$2"; shift 2 ;;
     --ci) ci="$2"; shift 2 ;;
     --force) force=1; shift ;;
-    -h|--help) sed -n '2,9p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,10p' "$0"; exit 0 ;;
     *) dst="$1"; shift ;;
   esac
 done
@@ -23,14 +26,14 @@ dst="$(cd "$dst" && pwd)"
 [ "$harness" = "all" ] && harness="claude,codex,cursor,gemini,opencode"
 
 copied=0 kept=0
-copy_tree() {  # copy_tree <src-dir> : copies every file, keeps existing unless --force
-  local src="$1" f rel target
+copy_tree() {  # copy_tree <src-dir> <dst-subdir> : copies every file, keeps existing unless --force
+  local src="$1" sub="$2" f rel target
   while IFS= read -r -d '' f; do
     rel="${f#"$src"/}"
     case "$rel" in ci/*) continue ;; esac
-    target="$dst/$rel"
+    target="$dst/${sub:+$sub/}$rel"
     if [ -e "$target" ] && [ -z "$force" ]; then
-      echo "  kept: $rel"; kept=$((kept + 1)); continue
+      echo "  kept: ${sub:+$sub/}$rel"; kept=$((kept + 1)); continue
     fi
     mkdir -p "$(dirname "$target")"
     cp -p "$f" "$target"; copied=$((copied + 1))
@@ -48,17 +51,23 @@ link_skills() {  # link_skills <dir> : <dir>/skills -> ../.agents/skills
 }
 
 echo "fw-stack -> $dst"
-copy_tree "$here/template"
+copy_tree "$here/template" ""
+copy_tree "$here/skills" ".agents/skills"
 
 IFS=',' read -r -a list <<<"$harness"
 for h in "${list[@]}"; do
   case "$h" in
-    claude)   copy_tree "$here/adapters/claude"; link_skills .claude
-              (cd "$dst" && python3 tools/agents/roles.py sync-claude >/dev/null 2>&1) \
-                && echo "  claude: .claude/agents generated from .agents/agents (models from roles)" \
-                || echo "  claude: run 'python3 tools/agents/roles.py sync-claude' (needs Python 3.11+)" ;;
-    gemini)   copy_tree "$here/adapters/gemini"; link_skills .gemini ;;
-    codex|cursor|opencode) echo "  $h: reads AGENTS.md and .agents/skills natively" ;;
+    claude)
+      copy_tree "$here/adapters/claude" ""
+      link_skills .claude
+      if (cd "$dst" && python3 tools/agents/roles.py sync-claude >/dev/null 2>&1); then
+        echo "  claude: .claude/agents generated from .agents/agents (one subagent per panel seat)"
+      else
+        echo "  claude: run 'python3 tools/agents/roles.py sync-claude' (needs Python 3.11+)"
+      fi
+      ;;
+    gemini) copy_tree "$here/adapters/gemini" ""; echo "  gemini: GEMINI.md imports AGENTS.md; skills read from .agents/skills (docs/harness/gemini-cli.md)" ;;
+    codex|cursor|opencode) echo "  $h: reads AGENTS.md and .agents/skills natively (docs/harness/$h.md)" ;;
     *) echo "unknown harness: $h" >&2; exit 1 ;;
   esac
 done
@@ -97,8 +106,9 @@ Installed: $copied files copied, $kept kept.
 Next (details in docs/GUIDE.md of the fw-stack repository):
   1. Put your datasheets, schematics and SDK/RTOS/tool manuals in docs/reference/
      and list them in docs/reference/INDEX.md.
-  2. Ask your agent to run fw-plan: it fills docs/spec/, .agents/fw.env,
-     .agents/guard.conf and .agents/checks.conf from those documents.
-  3. Optional: run setup-models to map roles to the models you have.
+  2. Open Claude Code in the project and run /fw-plan: it fills docs/spec/,
+     .agents/fw.env, .agents/guard.conf and .agents/checks.conf from those documents.
+  3. Optional: /setup-models to map roles to the models you have, then
+     python3 tools/agents/roles.py sync-claude
   4. Check: python3 tools/spec/check_spec.py && tools/gates/gate.sh quick
 EOF

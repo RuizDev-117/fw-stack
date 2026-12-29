@@ -7,8 +7,9 @@ description: Multi-model defect review of a firmware diff - correctness, memory 
 Reviewers never edit files. The lead consolidates; the user decides.
 
 1. **Brief** in `.agents/runs/review-<branch>.md`: intent of the change, `git diff <base>...HEAD`, governing spec sections, and the checklists below that apply.
-2. **Run** `python3 tools/agents/roles.py run review --prompt-file <brief> --exclude <author-model>`.
-   If the diff touches ISRs, tasks, queues, shared data or dual-core code, also send the brief with the `concurrency-auditor` instructions (`.agents/agents/concurrency-auditor.md`).
+2. **Run the panel**, all seats in the same turn:
+   - **Claude Code:** spawn `fw-reviewer`, `fw-reviewer-2`, … (every seat present in `.claude/agents/`), each with the brief. If the diff touches ISRs, tasks, queues, shared data or multi-core code, also spawn the `concurrency-auditor` seats.
+   - **Other harnesses, or seats on other harnesses:** `python3 tools/agents/roles.py run review --prompt-file <brief> --exclude <author-model>`, adding the `concurrency-auditor` instructions (`.agents/agents/concurrency-auditor.md`) to the brief when needed.
 3. **Consolidate** as lead:
    - merge duplicates; a finding raised by several independent models ranks higher;
    - discard findings without a concrete failure scenario;

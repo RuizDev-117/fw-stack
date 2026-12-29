@@ -9,9 +9,9 @@ The trail answers one question for a reviewer: *what was decided, why, on what e
 ## The log
 - One file: `.agents/trail/decisions.tsv`. Local by default (git-ignored); commit it (`git add -f`) when a reviewer needs the trail to trust the result.
 - Columns: `ts` · `phase` · `decision` · `why` · `evidence` · `result`.
-- Append with the script, which writes the timestamp and strips tabs and newlines:
+- Append with `scripts/log.sh` from this skill's folder (`.agents/skills/show-me-your-work/` after `install.sh`), which writes the timestamp and strips tabs and newlines:
   ```bash
-  .agents/skills/show-me-your-work/scripts/log.sh "<phase>" "<decision>" "<why>" "<evidence>" "<result>"
+  <skill-folder>/scripts/log.sh "<phase>" "<decision>" "<why>" "<evidence>" "<result>"
   ```
 - Other skills send their audit trail here instead of keeping their own. Refer to this skill by name; do not restate the format elsewhere.
 

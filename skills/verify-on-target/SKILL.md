@@ -29,7 +29,7 @@ Pass criteria are numbers: "reads 1650 ± 20 mV with 1.650 V applied", not "ADC 
 | Boot | Cold boot, warm reset, watchdog reset, reset during update; boot time | per case |
 
 ## 4. Run
-Delegate execution to role `verify` with scenario, command and pass criteria. With several devices, one `verify` run per device in parallel. Log each run in the decision trail (`show-me-your-work`) when the work is long or multi-phase.
+Delegate execution to the `hw-verifier` subagent (Claude Code) or `roles.py run verify`, with scenario, command and pass criteria. With several devices, one run per device in the same turn. Log each run in the decision trail (`show-me-your-work`) when the work is long or multi-phase.
 
 ## 5. Minimum evidence
 - Full log in `.verify/<date>-<scenario>.log`.

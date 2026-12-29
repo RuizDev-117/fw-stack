@@ -14,7 +14,7 @@ description: Configure which AI models fill each role (explore, implement, reaso
 4. **Verify the CLI flags** for each harness with one trivial prompt, e.g.
    `python3 tools/agents/roles.py run explore --prompt-file <(echo "Reply with OK")`. Fix `[harness.*].cmd` if a CLI rejects the flags.
 5. **Validate:** `python3 tools/agents/roles.py doctor`. Every role should resolve, or knowingly fall back to `inherit`.
-6. **Native subagents (Claude Code only):** `python3 tools/agents/roles.py sync-claude` regenerates `.claude/agents/` with models resolved from roles.
+6. **Native subagents (Claude Code):** set `policy.author` in `models.toml` to the model the user codes with, then `python3 tools/agents/roles.py sync-claude` regenerates `.claude/agents/`, one subagent per panel seat, each pinned to a model from the inventory. Commit `.claude/agents/`; CI runs `sync-claude --check` to catch a stale copy.
 7. Show the user the role → model table from `doctor`.
 
 Guidance:

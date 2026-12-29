@@ -20,7 +20,7 @@ fw-stack keeps the role idea and makes it independent of the harness and of any 
 | Independence | `exclude_author = true` on `review`, `break`, `judge`: the author model is never its own reviewer, attacker or judge |
 | Fallback | no candidate → `inherit`: exit code 3 tells the agent to do the work itself, so nothing blocks |
 | Execution | `roles.py run ROLE` calls each model's headless CLI in parallel and writes one output file per model |
-| Native subagents | `roles.py sync-claude` generates Claude Code subagents with the model resolved from the role |
+| Native subagents | In Claude Code (primary harness), `roles.py sync-claude` generates one subagent per panel seat (`fw-reviewer`, `fw-reviewer-2`, …), each pinned to a model resolved from the role; `policy.author` keeps your coding model out of review, break and judge seats; `--check` fails in CI when the generated copy is stale |
 
 ## Roles
 | Role | Used for | Default needs | Panel |

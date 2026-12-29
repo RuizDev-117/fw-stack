@@ -20,7 +20,7 @@ jobs:
           sudo apt-get install -y ninja-build clang clang-tidy clang-format cppcheck doxygen shellcheck
           pip install gcovr lizard
       - name: Shellcheck
-        run: shellcheck -S warning install.sh template/tools/gates/*.sh template/test/host/fuzz/*.sh template/.githooks/* adapters/claude/.claude/hooks/*.sh
+        run: shellcheck -S warning install.sh template/tools/gates/*.sh template/test/host/fuzz/*.sh template/.githooks/* adapters/claude/.claude/hooks/*.sh skills/*/scripts/*.sh
       - name: Example - unit, property, sanitizers
         working-directory: examples/frame-parser/test/host
         run: cmake --preset host && cmake --build --preset host && ctest --preset host
@@ -36,8 +36,27 @@ jobs:
       - name: Example - spec
         working-directory: examples/frame-parser
         run: python3 ../../template/tools/spec/check_spec.py --strict
-      - name: Installer
+      - name: Skills layout
+        run: |
+          python3 - <<'PY'
+          import pathlib, re, sys
+          bad = []
+          for d in sorted(pathlib.Path("skills").iterdir()):
+              f = d / "SKILL.md"
+              m = re.search(r"^name:\s*(\S+)", f.read_text(), re.M) if f.is_file() else None
+              if not m or m.group(1) != d.name:
+                  bad.append(d.name)
+          print("skills:", len(list(pathlib.Path("skills").iterdir())), "bad:", bad)
+          sys.exit(1 if bad else 0)
+          PY
+      - name: Installer (primary harness) and generated subagents
         run: |
           mkdir /tmp/proj && git -C /tmp/proj init -q
-          ./install.sh /tmp/proj --harness all --ci github
+          ./install.sh /tmp/proj --ci github
           cd /tmp/proj && python3 tools/agents/roles.py doctor && python3 tools/spec/check_spec.py
+          python3 tools/agents/roles.py sync-claude --check
+      - name: Installer (all adapters)
+        run: |
+          mkdir /tmp/proj-all && git -C /tmp/proj-all init -q
+          ./install.sh /tmp/proj-all --harness all
+          test -f /tmp/proj-all/GEMINI.md && test -L /tmp/proj-all/.claude/skills

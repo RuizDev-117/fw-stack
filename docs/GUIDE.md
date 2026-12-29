@@ -6,7 +6,7 @@ Step by step: install, configure, define the project, develop, test, release. Se
 
 ```
                  ┌───────────────────────── your agent harness ─────────────────────────┐
-                 │  Claude Code · Codex · Cursor · Gemini CLI · OpenCode · any CLI agent  │
+                 │  Claude Code (primary) · Codex · Cursor · Gemini CLI · OpenCode · …    │
                  └───────────────┬───────────────────────────────┬──────────────────────┘
                                  │ reads                         │ delegates by role
                  ┌───────────────▼──────────────┐   ┌────────────▼─────────────┐
@@ -40,7 +40,7 @@ Step by step: install, configure, define the project, develop, test, release. Se
 | doxygen | header documentation gate | `apt install doxygen` |
 | gcovr, lizard | coverage, complexity | `pip install gcovr lizard` |
 | Your SDK and toolchain | firmware build | whatever your platform uses |
-| At least one agent CLI | the harness | Claude Code, Codex, Gemini CLI, OpenCode, Cursor |
+| An agent harness | runs the agent | Claude Code (primary); Codex, Cursor, OpenCode, Gemini CLI via adapters |
 
 If fuzzing fails to link with `libclang_rt.asan… not found`, install the compiler-rt package matching your clang version.
 
@@ -49,14 +49,13 @@ If fuzzing fails to link with `libclang_rt.asan… not found`, install the compi
 ```bash
 git clone https://github.com/RuizDev-117/fw-stack.git
 cd my-firmware-project && git init            # if it is not a repository yet
-../fw-stack/install.sh . --harness all --ci github
+../fw-stack/install.sh . --ci github        # Claude Code, the primary harness
 ```
 
 The installer:
-- copies the template without overwriting existing files (`--force` to overwrite);
-- for Claude Code: `CLAUDE.md` (imports `AGENTS.md`), hooks in `.claude/settings.json`, `.claude/skills → .agents/skills`, subagents generated from roles;
-- for Gemini CLI: `GEMINI.md` (imports `AGENTS.md`), `.gemini/skills → .agents/skills`;
-- for Codex, Cursor and OpenCode: nothing extra; they read `AGENTS.md` and `.agents/skills/` natively;
+- copies the template and the skills (`skills/` → `.agents/skills/`) without overwriting existing files (`--force` to overwrite);
+- for Claude Code (default): `CLAUDE.md` (imports `AGENTS.md`), hooks in `.claude/settings.json`, `.claude/skills → .agents/skills`, one subagent per panel seat in `.claude/agents/` ([docs/harness/claude-code.md](harness/claude-code.md));
+- with `--harness codex,cursor,opencode,gemini` (or `all`): Gemini gets `GEMINI.md`; Codex, Cursor, OpenCode and Gemini read `AGENTS.md` (or its import) and `.agents/skills/` natively ([docs/harness/](harness/README.md));
 - sets `git config core.hooksPath .githooks` and adds build and run folders to `.gitignore`;
 - with `--ci github`: `.github/workflows/fw-gate.yml`.
 
@@ -205,7 +204,7 @@ Then ask: *"Run release-gate."* It checks evidence the scripts cannot see (targe
 
 When you correct the agent twice for the same thing:
 - machine-checkable → add it to a gate (`check_file.sh`, `.clang-tidy`, `check_spec.py`);
-- a procedure → a new skill in `.agents/skills/<name>/SKILL.md` (lower-case name matching the folder);
+- a procedure → a new skill in `.agents/skills/<name>/SKILL.md` (lower-case name matching the folder); to share it upstream, add it to `skills/` in the fw-stack repository;
 - a design rule → a new `principle-*` skill and one line in the index of `fw-mode`.
 
 Keep `AGENTS.md` under ~100 lines: everything in it costs context in every session.
@@ -217,6 +216,7 @@ Keep `AGENTS.md` under ~100 lines: everything in it costs context in every sessi
 | `tomllib` not found | Python ≥ 3.11 required |
 | Fuzz preset fails to link (`libclang_rt`) | install compiler-rt for your clang version |
 | `roles.py run` fails for one harness | check `[harness.*].cmd` flags against `<cli> --help` |
-| Skills not visible in Claude Code / Gemini | check the `skills` symlink; re-run `install.sh --harness <name>` |
+| Skills not visible in Claude Code | check the `.claude/skills` symlink; re-run `install.sh` |
+| Subagent seats do not match `models.toml` | `python3 tools/agents/roles.py sync-claude`; CI runs `sync-claude --check` |
 | Doxygen gate fails on vendor headers | add their folder to `EXCLUDE_PATTERNS` in `Doxyfile` |
 | Mutation run reports "tests fail after restoring" | another process edited sources during the run; re-run on a clean tree |

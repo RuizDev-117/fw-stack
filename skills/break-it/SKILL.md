@@ -19,7 +19,8 @@ List, for the code under test:
 
 ## 2. Delegate attackers by role
 Write the attack-surface table and the code paths to `.agents/runs/break-<feature>.md`, then:
-`python3 tools/agents/roles.py run break --prompt-file .agents/runs/break-<feature>.md --exclude <author-model>`
+- **Claude Code:** spawn the `test-breaker` seats (`test-breaker`, `test-breaker-2`, …) in the same turn, with that file as the task.
+- **Other harnesses:** `python3 tools/agents/roles.py run break --prompt-file .agents/runs/break-<feature>.md --exclude <author-model>`
 Prompt each attacker: "Write host tests (Unity) and fuzz targets that make this code fail. Each test states the requirement it attacks. Do not modify production code."
 Exit code 3 → write the attacks yourself.
 

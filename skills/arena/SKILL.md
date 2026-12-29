@@ -19,6 +19,6 @@ Candidates write designs, not code. No files are modified.
    | Invalid states unrepresentable | 15 |
    | Testability on host | 10 |
    | Failure handling and safe state | 10 |
-3. **Candidates:** `python3 tools/agents/roles.py run reason --prompt-file <brief>`.
-4. **Score:** anonymise answers as A, B, C; run role `judge` with rubric + answers, excluding every candidate model (`--exclude` each).
+3. **Candidates:** `python3 tools/agents/roles.py run reason --prompt-file <brief>` (each candidate model answers independently; in Claude Code you may instead spawn one general subagent per `reason` model from `roles.py resolve reason`).
+4. **Score:** anonymise answers as A, B, C; give rubric + answers to the `judge` subagent (Claude Code) or `roles.py run judge`, excluding every candidate model (`--exclude` each).
 5. **Consolidate:** take the top design as base; add specific elements from others, citing the source. Write the result into the spec section it governs, and log the choice, the rejected candidates and the judge's reasons in the decision trail (`show-me-your-work`).

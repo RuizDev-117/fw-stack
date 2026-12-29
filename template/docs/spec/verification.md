@@ -1,7 +1,7 @@
 # Verification
 
 Every requirement of `brief.md` and `docs/spec/` appears in this table. `check_spec.py` enforces it; with `--strict`,
-rows using host methods (unit, property, fuzz) must have a test whose name contains the ID (`REQ_SYS_001`).
+rows using host methods (unit, property, fuzz, mutation) must have a test whose name contains the ID (`REQ_SYS_001`).
 
 Methods: `unit`, `property`, `fuzz`, `mutation`, `emulator`, `hil`, `fault-injection`, `stress`, `soak`, `inspection`, `analysis`.
 

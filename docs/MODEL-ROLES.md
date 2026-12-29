@@ -69,7 +69,7 @@ tags = ["code", "reasoning", "review"]
 rank = 8
 cost = 6
 ```
-With this inventory: `review` → strong model + other-vendor model (diversity) + fast model; `review --exclude <strong-model-id>` → other-vendor model + fast model; `explore` and `verify` → fast model.
+With this inventory: `review` → strong model + other-vendor model (the fast one lacks the `review` tag); `review --exclude <strong-model-id>` → other-vendor model; `explore` and `verify` → fast model.
 
 ## Harness commands
 `[harness.*].cmd` defines how to send one prompt non-interactively. The defaults target current CLI versions (`claude -p`, `codex exec`, `gemini -p`, `opencode run`); flags change between versions, so `setup-models` verifies each with a one-line prompt. Any tool that accepts a prompt on the command line and prints the answer works, including local models behind a CLI.

@@ -54,11 +54,11 @@ cd my-firmware-project && git init            # if it is not a repository yet
 ```
 
 The installer:
-- copies the template and the skills (`skills/` → `.agents/skills/`) without overwriting existing files; to upgrade, `--force` refreshes the kit's own files (skills, tools, hooks, agent prompts) and never touches your spec, configuration or rules;
+- copies the template and the skills (`skills/` → `.agents/skills/`) without overwriting existing files; to upgrade, `--force` refreshes the kit's own files (skills, tools, hooks, agent prompts) and never touches your brief, spec, configuration, rules or CI workflow;
 - for Claude Code (default): `CLAUDE.md` (imports `AGENTS.md`), hooks in `.claude/settings.json`, `.claude/skills → .agents/skills`, one subagent per panel seat in `.claude/agents/` ([docs/harness/claude-code.md](harness/claude-code.md));
 - with `--harness codex,cursor,opencode,gemini` (or `all`): Gemini gets `GEMINI.md`; Codex, Cursor, OpenCode and Gemini read `AGENTS.md` (or its import) and `.agents/skills/` natively ([docs/harness/](harness/README.md));
 - sets `git config core.hooksPath .githooks` and adds build and run folders to `.gitignore`;
-- with `--ci github`: `.github/workflows/fw-gate.yml`.
+- with `--ci github`: `.github/workflows/fw-gate.yml`. Its firmware build stays off until you add your SDK to the `firmware` job and set the repository variable `FW_BUILD_ENABLED` to `true`.
 
 On Windows without symlink support, copy `.agents/skills` into `.claude/skills` instead and re-copy after updates.
 
@@ -134,8 +134,8 @@ What runs automatically:
 | File edited | `check_file.sh`: format, allocation, unsafe libc, Doxygen in `.c`, every rule in `checks.conf` | — | — |
 | Agent says "done" | `gate.sh quick` must pass | — | — |
 | Commit | — | `check_file.sh` on staged files; `check_spec.py` when the brief, the design, `pins.h` or a rules file changed | — |
-| Push | — | `gate.sh full` | `gate.sh release` (host steps), firmware build |
-| Nightly | — | — | long fuzzing, mutation testing |
+| Push | — | `gate.sh full` | `gate.sh ci`; the firmware build once you enable it; `gate.sh release` on `v*` tags |
+| Nightly | — | — | `gate.sh nightly`: long fuzzing, mutation testing |
 
 For harnesses without hooks, git hooks and CI are the enforcement. Configure the harness's own approval or sandbox mode so that hardware-programming commands need confirmation.
 
@@ -172,7 +172,7 @@ Then ask: *"Run release-gate."* It checks evidence the scripts cannot see (targe
 | `.agents/skills/show-me-your-work` | Decision trail for long or unattended runs |
 | `.agents/skills/principle-*` | Design rules: cite the source, simplicity, C/C++, ISRs, states, resources, errors, fail-safe, documentation |
 | `.agents/agents/*` | Harness-neutral subagent prompts, each bound to a role |
-| `tools/gates/gate.sh` | quick / full / release verification levels |
+| `tools/gates/gate.sh` | Verification levels: quick, full, ci, nightly, release |
 | `tools/gates/guard_command.sh` | Blocks irreversible commands |
 | `tools/gates/check_file.sh` | Fast per-file checks |
 | `tools/gates/lint.sh` | clang-tidy, cppcheck, lizard |

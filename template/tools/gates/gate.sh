@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
 # Verification gate. Harness-independent: called by agent hooks, git hooks and CI.
-# Usage: tools/gates/gate.sh [quick|full|release]
+# Usage: tools/gates/gate.sh [quick|full|ci|nightly|release]
 #   quick    host tests + lint                               (seconds; while iterating)
 #   full     build + host tests + lint + docs + spec          (definition of done; pre-push)
+#   ci       full + coverage + fuzz, without the build         (every push; the build is its own CI job)
+#   nightly  fuzz + mutation                                   (long runs; raise FUZZ_SECONDS, GATE_TIMEOUT)
 #   release  full + coverage + fuzz + mutation + strict spec  (before tagging a release)
 # Env:  GATE_SKIP="BUILD MUTATION" skips steps (e.g. CI jobs without the SDK).
 # Steps that need code skip while core/ or public headers do not exist yet; in release that is a failure.
@@ -20,13 +22,15 @@ source .agents/fw.env
 case "$level" in
   quick)   steps=(HOST_TEST LINT) ;;
   full)    steps=(BUILD HOST_TEST LINT DOC SPEC) ;;
+  ci)      steps=(HOST_TEST LINT DOC SPEC COVERAGE FUZZ) ;;
+  nightly) steps=(FUZZ MUTATION) ;;
   release) steps=(BUILD HOST_TEST LINT DOC SPEC_STRICT COVERAGE FUZZ MUTATION) ;;
-  *) echo "gate: unknown level '$level' (quick|full|release)" >&2; exit 2 ;;
+  *) echo "gate: unknown level '$level' (quick|full|ci|nightly|release)" >&2; exit 2 ;;
 esac
 # shellcheck disable=SC2034  # read through ${!var} below
 SPEC_STRICT_CMD="${SPEC_CMD:+$SPEC_CMD --strict}"
 
-[ "$level" = release ] && export LINT_STRICT=1
+case "$level" in ci|release) export LINT_STRICT=1 ;; esac
 
 missing_input() {  # missing_input <step> : prints what the step lacks, or nothing
   case "$1" in

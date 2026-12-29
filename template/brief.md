@@ -97,4 +97,5 @@ Files go in `docs/reference/`. Short IDs: `DS1`, `RM1`, `ER1`, `SCH1`, `SDK1`, `
 |---|---|
 | Out of scope | TODO |
 | Existing code to reuse | TODO |
+| Security (secure boot, flash encryption, debug port lock) | TODO |
 | Other constraints (cost, memory, deadlines) | TODO |

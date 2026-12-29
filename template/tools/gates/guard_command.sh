@@ -22,8 +22,9 @@ block() {
   exit 2
 }
 
-echo "$cmd" | grep -qE 'git[[:space:]]+push[^|;&]*(--force|-f\b)' && block "force push"
-echo "$cmd" | grep -qE 'git[[:space:]]+(reset[[:space:]]+--hard|clean[[:space:]]+-[a-z]*f)' && block "discarding uncommitted work"
+git='git([[:space:]]+-[cC][[:space:]]+[^[:space:]]+|[[:space:]]+--?[a-zA-Z][^[:space:]]*)*[[:space:]]+'   # git and its global options
+echo "$cmd" | grep -qE "${git}push[^|;&]*[[:space:]](--force|-[a-zA-Z]*f\b|\+)" && block "force push"
+echo "$cmd" | grep -qE "${git}(reset[^|;&]*[[:space:]]--hard|clean[^|;&]*[[:space:]](--force|-[a-zA-Z]*f))" && block "discarding uncommitted work"
 
 root="${CLAUDE_PROJECT_DIR:-$(git rev-parse --show-toplevel 2>/dev/null || pwd)}"
 conf="$root/.agents/guard.conf"

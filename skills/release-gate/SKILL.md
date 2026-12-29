@@ -23,9 +23,9 @@ Output: a release report with GO / NO-GO and blockers. This skill does not fix a
 ## 3. Production configuration
 - Debug logs at production level; no test hooks, no debug shells enabled.
 - Assertions: policy per `principle-fail-safe` (production asserts reset into safe state, not hang).
-- Watchdogs enabled; brownout detector enabled at the spec voltage.
+- Watchdogs enabled; brownout detector enabled at the minimum supply voltage in the brief.
 - Version embedded (semantic version + git hash) and readable over the service interface.
-- Security items from the spec (secure boot, flash encryption, readout protection) **listed for the user** with their irreversible consequences; never executed by the agent.
+- Security items from section 10 of the brief (secure boot, flash encryption, readout protection) **listed for the user** with their irreversible consequences; never executed by the agent.
 - Update path tested: OTA/bootloader update and rollback from the previous release.
 
 ## 4. Report

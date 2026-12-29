@@ -14,7 +14,7 @@ Testing is not one activity. Each layer catches a different class of defect at a
 | 4 | Property tests (host) | Logic errors on inputs nobody thought of | seeded random generators in Unity | every save | seconds |
 | 5 | Sanitizers (host) | Buffer overflows, use-after-free, signed overflow, misaligned access, data races | ASan, UBSan, TSan presets | every test run | free with 3-4 |
 | 6 | Fuzzing (host) | Crashes and invariant violations from hostile input | libFuzzer targets | CI + nightly | minutes-hours |
-| 7 | Coverage | Code no test executes | gcovr thresholds | release gate | seconds |
+| 7 | Coverage | Code no test executes | gcovr thresholds | CI, release gate | seconds |
 | 8 | Mutation testing | Code executed but not *verified* | `tools/test/mutate.py` | release gate, nightly | minutes |
 | 9 | Fault injection (host) | Wrong reaction to dependency errors | fakes returning every error | with 3 | seconds |
 | 10 | Emulation | Boot, drivers against models, integration | the emulator your platform documentation lists, if any | CI | minutes |

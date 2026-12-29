@@ -16,4 +16,4 @@ description: Stop and question the diagnosis when a firmware bug survives two fi
 4. **Optional:** send the assumptions and evidence to role `reason` for independent hypotheses.
 5. **Run experiments**, cheapest first. Record results.
 6. Continue only with the diagnosis that survives. If none does, report the refuted assumptions and the missing information to the user.
-7. Log every hypothesis, experiment and result in the decision trail (`show-me-your-work`). A hardware fact learned goes into the spec with its source.
+7. Log every hypothesis, experiment and result in the decision trail (`show-me-your-work`). A hardware fact learned goes into `brief.md` with its source, once the user agrees.

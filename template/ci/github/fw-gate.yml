@@ -4,6 +4,7 @@ name: fw-gate
 on:
   push:
     branches: [main]
+    tags: ["v*"]           # a release tag runs the release level
   pull_request:
   schedule:
     - cron: "17 3 * * *"   # nightly: long fuzzing and mutation
@@ -24,19 +25,17 @@ jobs:
       - name: Claude Code subagents up to date
         if: hashFiles('.claude/agents/*.md') != ''
         run: python3 tools/agents/roles.py sync-claude --check
-      - name: Gate (host steps)
+      - name: Gate
         env:
-          GATE_SKIP: "BUILD MUTATION"
+          GATE_SKIP: "BUILD"   # the firmware job builds
           FUZZ_SECONDS: "60"
-        run: tools/gates/gate.sh release
+        run: tools/gates/gate.sh ${{ startsWith(github.ref, 'refs/tags/') && 'release' || 'ci' }}
       - name: Mutation and long fuzzing (nightly)
         if: github.event_name == 'schedule'
         env:
           FUZZ_SECONDS: "1800"
-        run: |
-          source .agents/fw.env
-          bash -c "$FUZZ_CMD"
-          bash -c "$MUTATION_CMD"
+          GATE_TIMEOUT: "10000"
+        run: tools/gates/gate.sh nightly
       - name: Gate logs
         if: always()
         uses: actions/upload-artifact@v7

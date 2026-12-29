@@ -5,7 +5,7 @@
 #   --harness  comma-separated: claude,codex,cursor,gemini,opencode,all   (default: claude)
 #   --ci       github: install .github/workflows/fw-gate.yml
 #   --force    upgrade: overwrite the kit's own files (skills, tools, hooks, agent prompts).
-#              Project files (brief, spec, reference, configuration, rules) are never overwritten.
+#              Project files (brief, spec, reference, configuration, rules, CI workflow) are never overwritten.
 #
 # Claude Code is the primary harness. Other harnesses use the same files through the
 # adapters described in docs/harness/.
@@ -81,7 +81,7 @@ done
 
 if [ "$ci" = "github" ]; then
   mkdir -p "$dst/.github/workflows"
-  if [ -e "$dst/.github/workflows/fw-gate.yml" ] && [ -z "$force" ]; then
+  if [ -e "$dst/.github/workflows/fw-gate.yml" ]; then   # holds the project's SDK setup
     echo "  kept: .github/workflows/fw-gate.yml"
   else
     cp "$here/template/ci/github/fw-gate.yml" "$dst/.github/workflows/fw-gate.yml"; echo "  ci: .github/workflows/fw-gate.yml"

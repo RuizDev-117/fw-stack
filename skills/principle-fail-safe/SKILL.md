@@ -8,7 +8,7 @@ description: Firmware behaviour under faults - safe state, watchdogs, brownout, 
 - **Watchdogs:** hardware watchdog always on in production. Each critical task proves liveness (task watchdog or a supervisor with per-task check-in); a stuck task causes a reset, not a silently degraded system.
 - **Assertions:** in production, a failed assertion records cause and location in memory that survives reset, drives outputs to safe state and resets. It never hangs.
 - **Reset cause:** read and log at boot from the source the reference manual documents; count consecutive abnormal resets and enter a degraded or safe mode after N.
-- **Brownout:** detector enabled at the voltage the spec requires; no persistent writes below it.
+- **Brownout:** detector enabled at the minimum supply voltage in the brief; no persistent writes below it.
 - **Persistent data:** writes are atomic (double buffer + CRC + sequence number, or a journaled store). Power loss at any byte leaves either the old or the new value, never garbage. Test it (`verify-on-target`, fault injection).
 - **Inputs:** sensor values range-checked; stuck, out-of-range or missing readings are detected and handled as faults.
 - **Boot:** deterministic order documented in `architecture.md`; outputs in safe state before any task starts, including the pin states during reset recorded in the brief.

@@ -27,10 +27,10 @@ Rule: **a defect found in a late layer gets a regression test in the earliest la
 
 ## 2. Static layer
 
-- **Compiler**: `test/host/cmake/warnings.cmake` (`-Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion -Wswitch-enum -Wcast-align -Wdouble-promotion …` with `-Werror`). Use the same set in the firmware build. In the example, `-Wconversion` caught an implicit `int` promotion inside the CRC routine on the first build.
-- **clang-tidy** (`.clang-tidy`): `bugprone-*`, `cert-*`, `clang-analyzer-*`, cognitive complexity and function size limits; return values of the SDK's error types (added during `fw-plan`) must be used.
+- **Compiler**: `test/host/cmake/warnings.cmake` (`-Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion -Wswitch-enum -Wcast-align -Wdouble-promotion …` with `-Werror`). Use the same set in the firmware build.
+- **clang-tidy** (`.clang-tidy`): `bugprone-*`, `cert-*`, `clang-analyzer-*`, cognitive complexity and function size limits; return values of the SDK's error types (added during `fw-start`) must be used.
 - **cppcheck**: second opinion with different heuristics; catches what clang-tidy misses and vice versa.
-- **lizard**: cyclomatic complexity ≤ 10, ≤ 60 lines, ≤ 5 parameters per function (`fw.env`). In the example it rejected the first version of the decoder (complexity 14, nesting 4); splitting it into one helper per state made it shorter and easier to test.
+- **lizard**: cyclomatic complexity ≤ 10, ≤ 60 lines, ≤ 5 parameters per function (`fw.env`).
 
 ## 3. Unit tests on the host
 
@@ -42,7 +42,7 @@ cmake --preset host && cmake --build --preset host && ctest --preset host
 ```
 
 Conventions:
-- One behaviour per test, named after the requirement: `test_REQ_COM_002_crc_error`. `check_spec.py --strict` uses these names for traceability.
+- One behaviour per test, named after the requirement: `test_REQ_SYS_001_<behaviour>`. `check_spec.py --strict` uses these names for traceability.
 - Dependencies through small port structs; tests pass fakes. No SDK headers in `core/`.
 - Mandatory cases: boundaries (0, 1, max, max+1), every error path, malformed input, every state-machine transition plus invalid ones, tick wrap, structures initialised from garbage memory.
 
@@ -59,7 +59,7 @@ Example tests check cases you thought of. Property tests check **rules that must
 | Idempotence | applying a configuration twice equals applying it once |
 | Model equivalence | a ring buffer behaves like a simple reference queue under random push/pop |
 
-Use a deterministic seeded generator (`xorshift32` in the example) and print the iteration on failure so it can be replayed. See `examples/frame-parser/test/host/unit/test_frame_props.c` (3 properties × 20 000 inputs, < 0.5 s).
+Use a deterministic seeded generator (a few lines of xorshift) and print the iteration on failure so it can be replayed.
 
 ## 5. Sanitizers
 
@@ -79,9 +79,9 @@ Every function that consumes external bytes (serial links, radio, network, files
 test/host/fuzz/run_fuzz.sh 60      # 60 s per target; crashes saved as fuzz/corpus/<target>/crash-*
 ```
 
-- Assert **invariants** inside the target, not only "no crash": the example checks that every delivered frame re-encodes and re-decodes to itself.
+- Assert **invariants** inside the target, not only "no crash": for a codec, every accepted input re-encodes to itself.
 - Keep the corpus in the repository; it is the regression suite for hostile input.
-- CI runs 60 s per target per push; the nightly job runs 30 min. The example target ran 1.8 million inputs in 20 s without failure.
+- CI runs 60 s per target per push; the nightly job runs 30 min.
 - A crash file reproduces with `build/fuzz/<target> <crash-file>`; turn it into a unit test before fixing.
 
 ## 7. Coverage
@@ -90,7 +90,7 @@ test/host/fuzz/run_fuzz.sh 60      # 60 s per target; crashes saved as fuzz/corp
 source .agents/fw.env && bash -c "$COVERAGE_CMD"   # fails under 90 % lines / 80 % branches of core/
 ```
 
-Coverage tells you which code **no test executes**. It does not tell you whether the tests would notice a bug in the executed code. The example had 90 % branch coverage and still missed three real gaps (next section).
+Coverage tells you which code **no test executes**. It does not tell you whether the tests would notice a bug in the executed code. That is what the next section measures.
 
 ## 8. Mutation testing: testing the tests
 
@@ -100,21 +100,21 @@ Coverage tells you which code **no test executes**. It does not tell you whether
 source .agents/fw.env && bash -c "$MUTATION_CMD"
 ```
 
-What it found in the example (first run, 91.8 % score, 90 % branch coverage):
-| Surviving mutant | Real gap |
+Typical gaps that full line coverage hides:
+| Surviving mutant | What is missing |
 |---|---|
-| `memset` / state reset deleted from `frame_decoder_init` | No test initialised a decoder from garbage memory; tests passed only because static memory starts at zero. On the MCU a stack-allocated decoder would start in a random state. |
-| `frame_decoder_init` deleted after a length error | No test checked recovery *after* a length error; without the reset the decoder stays stuck forever. |
-| `received = 0` deleted | Redundant code (init already zeroes it): removed. |
-| Recovery path for an invalid state value deleted | Never tested; added a RAM-corruption test. |
+| Initialisation deleted | No test starts from garbage memory; static memory is zero in tests, a stack variable on the MCU is not |
+| Reset after an error deleted | No test checks that the module still works after the error |
+| `<` changed to `<=` | No test at the exact limit |
+| Redundant assignment deleted | Nothing: remove the assignment |
 
-After adding three tests and deleting the redundant line: 98.2 %. The remaining mutant is **equivalent**: assigning `FRAME_ST_WAIT_SOF` after `memset(0)` changes nothing because the enum value is 0. It stays because it documents intent. Equivalent mutants are why the target is ≥ 80-90 %, not 100 %.
+Some mutants are **equivalent**: the change has no effect, so no test can detect it. That is why the target is 80-90 %, not 100 %.
 
 Mutation testing is the most direct answer to "how do I know my tests would catch a bug?". Run it on `core/` before every release and nightly in CI.
 
 ## 9. Fault injection
 
-**On the host**, through fakes: every port function can be told to fail on its N-th call with each error it can return. Test the reaction (retry, safe state, error propagation) for each combination that matters. **On the target**, the failure-modes table in `60-reliability.md` drives physical tests:
+**On the host**, through fakes: every port function can be told to fail on its N-th call with each error it can return. Test the reaction (retry, safe state, error propagation) for each combination that matters. **On the target**, the failure-modes table in `reliability.md` drives physical tests:
 
 | Fault | How to inject | Verify |
 |---|---|---|
@@ -127,7 +127,7 @@ Mutation testing is the most direct answer to "how do I know my tests would catc
 
 ## 10. Time and long-run defects
 
-- **Tick wrap**: a 32-bit millisecond counter wraps after 49.7 days. Bench tests never reach it; the field always does. Test time arithmetic at `UINT32_MAX - n` (`test_timeutil.c`), and on target start the tick counter near the wrap if the RTOS allows it.
+- **Tick wrap**: a 32-bit millisecond counter wraps after 49.7 days. Bench tests never reach it; the field always does. Test time arithmetic at `UINT32_MAX - n`, and on target start the tick counter near the wrap if the RTOS allows it.
 - **Counters**: every counter has a width that cannot overflow in the product lifetime, or saturates.
 - **Soak**: 24-72 h at nominal load, logging minimum free heap, stack high-water marks, reset count and latency every minute. Pass: no reset, heap and high-water marks flat after warm-up.
 - **Time acceleration**: run periodic logic with a simulated clock on the host for years of simulated time in seconds.
@@ -135,7 +135,7 @@ Mutation testing is the most direct answer to "how do I know my tests would catc
 ## 11. Concurrency
 
 Races rarely show in tests; prevent them by design and attack them deliberately:
-1. Design: one owner per resource, queues between tasks (`30-architecture.md`); role `review` with the `concurrency-auditor` instructions on every diff touching shared data.
+1. Design: one owner per resource, queues between tasks (`architecture.md`); role `review` with the `concurrency-auditor` instructions on every diff touching shared data.
 2. Host: TSan on logic that can run on threads.
 3. Target stress: all interrupts at maximum rate plus all tasks loaded, with randomised delays inserted in debug builds to widen race windows.
 
@@ -159,13 +159,3 @@ The model that wrote code shares its blind spots with its tests. fw-stack separa
 - target functional, fault-injection and soak evidence for this commit;
 - no open ACT finding from the review panel;
 - production configuration checked (watchdog, brownout, logs, version string, update and rollback).
-
-## 15. Try it
-
-```bash
-cd examples/frame-parser/test/host
-cmake --preset host && cmake --build --preset host && ctest --preset host   # unit + property, ASan/UBSan
-fuzz/run_fuzz.sh 30                                                          # libFuzzer
-cd ../.. && python3 ../../template/tools/test/mutate.py --src core/frame.c --src core/timeutil.c \
-  --build "cd test/host && cmake --build --preset host" --test "cd test/host && ctest --preset host"
-```

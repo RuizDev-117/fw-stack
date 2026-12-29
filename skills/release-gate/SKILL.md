@@ -12,10 +12,10 @@ Output: a release report with GO / NO-GO and blockers. This skill does not fix a
 ## 2. Evidence (read, do not assume)
 | Item | Source | Required |
 |---|---|---|
-| Every REQ has a passing test or inspection record | `70-verification.md`, test results | yes |
+| Every REQ has a passing test or inspection record | `verification.md`, test results | yes |
 | Target functional tests | `.verify/` logs for this commit | yes |
-| Fault-injection scenarios from `60-reliability.md` | `.verify/` logs | yes |
-| Soak test | log ≥ duration in `70-verification.md`; no reset; heap/stack stable | yes |
+| Fault-injection scenarios from `reliability.md` | `.verify/` logs | yes |
+| Soak test | log ≥ duration in `verification.md`; no reset; heap/stack stable | yes |
 | Review panel | no open ACT findings | yes |
 | Size | flash/RAM within `budget.toml` margin | yes |
 | Decision trail | for long or unattended work in this release, `decisions.tsv` reviewed and committed | when kept |

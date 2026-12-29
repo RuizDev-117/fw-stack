@@ -14,7 +14,7 @@ margin_pct = 25       # reserve that must stay free
 
 [cpu]
 max_load_pct = 70                     # per core, sum of WCET / period
-priority_order = "higher-number-higher"   # or "lower-number-higher"; from the RTOS docs, cited in 10-platform.md
+priority_order = "higher-number-higher"   # or "lower-number-higher"; from the RTOS docs, cited
 
 # [[task]]
 # name = "control"

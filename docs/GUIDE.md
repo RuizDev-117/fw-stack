@@ -1,6 +1,6 @@
 # fw-stack guide
 
-Step by step: install, configure, define the project, develop, test, release. Section 11 describes every file.
+Reference for every part of the kit. To get a project running, the [README](../README.md) is enough.
 
 ## 1. How it fits together
 
@@ -19,7 +19,8 @@ Step by step: install, configure, define the project, develop, test, release. Se
    enforcement   │ tools/gates/*  ◄── agent hooks · git hooks (.githooks) · CI      │
                  │ tools/spec/check_spec.py · tools/test/mutate.py · test/host/*    │
                  └─────────────────────────────────────────────────────────────────┘
-   definition      docs/spec/* (what to build, the source of truth)
+   you decide      brief.md (product, pins, components, limits)
+   design          docs/spec/* (derived from the brief)
    sources         docs/reference/* (datasheets, schematics, SDK/RTOS/tool manuals you provide)
    trail           .agents/trail/decisions.tsv (show-me-your-work, for long or unattended runs)
 ```
@@ -61,29 +62,33 @@ The installer:
 
 On Windows without symlink support, copy `.agents/skills` into `.claude/skills` instead and re-copy after updates.
 
-## 4. Provide the reference documents
+## 4. The brief
 
-The kit contains no hardware or platform facts: no pin lists, register values, timing limits, RTOS constants or programming-tool commands. The agent takes them only from documents you provide (`principle-cite-the-source`):
+`brief.md` is the only file you fill in. It has ten sections of tables: product, requirements, platform, power, pins, components, interfaces, safe state, documents, and limits.
 
-1. Put in `docs/reference/` (or link) the MCU datasheet and reference manual, errata, the board schematic, datasheets of external parts, the SDK and RTOS documentation for the pinned versions, and the programming-tool manual.
-2. List each in `docs/reference/INDEX.md` with a short ID (`DS1`, `RM1`, `ER1`, `SCH1`…).
-3. Every fact used in the spec, the code comments and the project rules is cited as `[<ID> §<section>]`. `check_spec.py` rejects citations to unlisted documents.
+- Write what you know, `none` for what does not apply, `TODO` for what you do not know yet.
+- Fill it in yourself, answer the questions of `/fw-start`, or mix both: the agent asks only for the `TODO`s and writes your answers into the file.
+- `Status: approved` is your signature. The agent does not generate firmware before it.
+- Hardware facts carry their source, `[DS1 §7.2]`, with the document listed in section 9 and the file in `docs/reference/`. If a fact is in no document, the agent asks.
 
-If a fact is not in any document, the agent asks you instead of answering from memory.
+`python3 tools/spec/check_spec.py` reads the tables and reports: pins used twice, reserved or boot-mode pins, outputs on input-only pins, outputs without a reset state, repeated bus addresses, interfaces with unknown signals, citations to unlisted documents. It cannot know whether you copied a pin wrong from the schematic: `/fw-start` compares both, and the first test on the board confirms it.
 
-## 5. Configure the project: commands and rules
+## 5. What `/fw-start` generates
 
-`fw-plan` fills these from the documents above; you can also edit them directly.
-
-| File | Content |
+| Output | Content |
 |---|---|
-| `.agents/fw.env` | `BUILD_CMD`, `SIZE_CMD`, `TARGET_CMD`, `FW_PORT` for your SDK and board (each must set up its own SDK environment, since git hooks and CI do not inherit your shell); host test, lint and complexity limits come preset |
-| `.agents/guard.conf` | One rule per irreversible operation of your programming tools (fuses, readout protection, secure boot, permanent locks, destructive erase): `<regex><TAB><reason [ID §section]>`. The guard blocks matching commands |
-| `.agents/checks.conf` | Constructs your code must not use (the RTOS's infinite timeout, aborting error macros on runtime paths…): `<regex><TAB><instruction [ID §section]>`. Checked on every edit and commit |
-| `.clang-tidy` | Add the SDK's error types to `bugprone-unused-return-value.CheckedReturnTypes` |
-| `Doxyfile` | Add SDK, vendor and generated folders to `EXCLUDE` |
+| `docs/spec/architecture.md` | Components, tasks, interrupts, queues, state machines, protocols, boot sequence |
+| `docs/spec/budget.toml` | Flash, RAM, stacks and CPU load, checked against limits |
+| `docs/spec/reliability.md` | Failure modes, watchdogs, power loss, updates |
+| `docs/spec/verification.md` | Every requirement with its test method and pass criterion |
+| `.agents/fw.env` | Build, size and target commands. They set up their own SDK environment: git hooks and CI do not inherit your shell |
+| `.agents/guard.conf` | Irreversible operations of your tools, `<regex><TAB><reason>`: blocked before they run |
+| `.agents/checks.conf` | SDK/RTOS constructs your code must not use, `<regex><TAB><instruction>`: checked on every edit |
+| Skeleton | The SDK's minimal project, `platform/pins.h` compared with the brief, safe boot, and the first requirement with its test |
 
-Hardware-independent code lives in `core/`. Until it exists, the gate skips the steps that need it (a release does not). Check: `tools/gates/gate.sh quick`.
+It ends when the gate passes and the firmware builds. Component drivers and features are later `fw-mode` tasks. If the hardware or the requirements change, edit the brief and run `/fw-start` again.
+
+Hardware-independent code lives in `core/`. Until it exists, the gate skips the steps that need it (a release does not).
 
 ## 6. Configure models
 
@@ -95,42 +100,23 @@ python3 tools/agents/roles.py doctor
 
 With a single model, every role resolves to it or to `inherit`; everything still works. Models from different vendors make review and attack panels stronger.
 
-## 7. Define the project (plan)
-
-Ask: *"Use fw-plan to define this project."* The agent interviews you section by section and fills `docs/spec/`, citing your reference documents. Order matters; each step constrains the next:
-
-| Step | File | You decide |
-|---|---|---|
-| 0 | `docs/reference/INDEX.md` | the documents every later step cites |
-| 1 | `00-product.md` | purpose, environment (temperature, supply, EMC), lifetime, certification targets, failure consequences |
-| 2 | `10-platform.md` + `fw.env`, `guard.conf`, `checks.conf` | MCU, SDK with **pinned version**, toolchain, build system, IDE and debugger, RTOS, bootloader, clock tree, irreversible tool operations, forbidden constructs |
-| 3 | `20-hardware.md` + `pins.toml` | power tree, buses (speed, addresses, pull-ups), every pin with direction, pull, level, boot state; reserved, boot-mode and input-only pins with their source |
-| 4 | `30-architecture.md` | layers, components, tasks, interrupts and priorities, queues with overflow policy, state machines, boot order |
-| 5 | `40-resources.md` + `budget.toml` | flash/RAM per component, stacks, CPU load (period, WCET), storage endurance, timing and power budgets |
-| 6 | `50-communication.md` | every interface: framing, integrity, timeouts, retries, versioning, malformed input |
-| 7 | `60-reliability.md` | safe state per output, failure modes table, watchdogs, brownout, power loss, update and rollback, crash signatures |
-| 8 | `70-verification.md` | every requirement → method (unit, property, fuzz, HIL, soak…) → pass criterion |
-
-Requirements are written as `**REQ-<AREA>-<NNN>**: testable statement`. Significant choices with alternatives go through `arena`; the chosen design is written into the spec section it governs.
-
-`check_spec.py` turns the definition into something checkable:
+## 7. Checking the definition
 
 ```bash
-python3 tools/spec/check_spec.py            # development: structural errors only
-python3 tools/spec/check_spec.py --strict   # release: no TODO, all values measured and cited, every host REQ has a named test
+python3 tools/spec/check_spec.py            # while working: contradictions are errors, gaps are warnings
+python3 tools/spec/check_spec.py --strict   # release: approved, no TODO, values measured and cited,
+                                            # every host-tested requirement has a test named after it
 ```
-
-It rejects: duplicate pins or signals, reserved pins, boot-mode pins without justification, outputs on input-only pins, outputs without a documented boot state (strict), memory over budget with margin, stack margin below 25 %, CPU load per core above the limit, non-rate-monotonic priorities (warning), requirements missing from the verification plan, citations to documents not in the index, MCU pin data without a source (strict), no irreversible operation declared in `guard.conf` (strict).
 
 ## 8. Decision trail
 
 Following pstack's `show-me-your-work`: during long, autonomous or multi-phase work, and work you review after stepping away, the agent logs one row per decision to `.agents/trail/decisions.tsv` (timestamp, phase, decision, why, evidence, result), using `.agents/skills/show-me-your-work/scripts/log.sh`. Failed approaches are rows too, so a reviewer sees what was tried and why it was dropped.
 
-The log is local by default; commit it (`git add -f`) when a reviewer needs the trail. At the end of the run the agent summarises it. Decisions that change the product (pins, budgets, architecture, protocol, failure handling) are also written into `docs/spec/`, which stays the source of truth.
+The log is local by default; commit it (`git add -f`) when a reviewer needs the trail. At the end of the run the agent summarises it. Decisions that change the product (pins, budgets, architecture, protocol, failure handling) are also written into `brief.md` or `docs/spec/`.
 
 ## 9. Develop
 
-Start every multi-step task with *"fw-mode: <task>"*. The router classifies it and follows a playbook:
+After `/fw-start`, begin every multi-step task with *"fw-mode: <task>"*. The router classifies it and follows a playbook:
 
 | Task | What the agent does |
 |---|---|
@@ -147,7 +133,7 @@ What runs automatically:
 | Shell command | `guard_command.sh` blocks force push, hard reset and every rule in `guard.conf` | — | — |
 | File edited | `check_file.sh`: format, allocation, unsafe libc, Doxygen in `.c`, every rule in `checks.conf` | — | — |
 | Agent says "done" | `gate.sh quick` must pass | — | — |
-| Commit | — | `check_file.sh` on staged files; `check_spec.py` when the spec, the reference index or `guard.conf` changed | — |
+| Commit | — | `check_file.sh` on staged files; `check_spec.py` when the brief, the design, `pins.h` or a rules file changed | — |
 | Push | — | `gate.sh full` | `gate.sh release` (host steps), firmware build |
 | Nightly | — | — | long fuzzing, mutation testing |
 
@@ -170,10 +156,10 @@ Then ask: *"Run release-gate."* It checks evidence the scripts cannot see (targe
 | Path | Purpose |
 |---|---|
 | `AGENTS.md` | Rules for every session: architecture, code rules, roles, forbidden operations, definition of done |
-| `.agents/fw.env` | Project commands and limits (empty firmware commands until `fw-plan`) |
+| `.agents/fw.env` | Project commands and limits (empty firmware commands until `fw-start`) |
 | `.agents/models.toml` | Roles, harness commands, model inventory |
 | `.agents/skills/fw-mode` | Router: classifies tasks, playbooks, principle index |
-| `.agents/skills/fw-plan` | Project definition into `docs/spec/` |
+| `.agents/skills/fw-start` | Completes and checks the brief, derives the design, generates the skeleton |
 | `.agents/skills/setup-models` | Fills `models.toml` |
 | `.agents/skills/host-tdd` | Test-first development on the host |
 | `.agents/skills/break-it` | Adversarial testing |
@@ -191,11 +177,12 @@ Then ask: *"Run release-gate."* It checks evidence the scripts cannot see (targe
 | `tools/gates/check_file.sh` | Fast per-file checks |
 | `tools/gates/lint.sh` | clang-tidy, cppcheck, lizard |
 | `tools/agents/roles.py` | Role resolution, parallel runs, subagent generation |
-| `tools/spec/check_spec.py` | Spec validation and traceability |
+| `tools/spec/check_spec.py` | Validates the brief, `pins.h`, budgets, citations and traceability |
 | `tools/test/mutate.py` | Mutation testing |
 | `test/host/` | CMake presets: host (ASan+UBSan), coverage, tsan, fuzz |
-| `docs/spec/` | Project definition, source of truth |
-| `docs/reference/` | Your datasheets, schematics and manuals, indexed and cited |
+| `brief.md` | What you know and decide about the product and its hardware |
+| `docs/spec/` | Design derived from the brief |
+| `docs/reference/` | Your datasheets, schematics and manuals, listed in the brief |
 | `.agents/guard.conf`, `.agents/checks.conf` | Project rules for irreversible operations and forbidden constructs |
 | `.githooks/` | pre-commit and pre-push gates |
 | `Doxyfile`, `.clang-format`, `.clang-tidy` | Documentation and code style enforcement |

@@ -47,7 +47,7 @@ jobs:
 
   firmware:
     runs-on: ubuntu-latest
-    # Provide the SDK pinned in docs/spec/10-platform.md: a container image with
+    # Provide the SDK pinned in brief.md: a container image with
     # `container: <image>:<pinned version>`, or an install step below.
     # BUILD_CMD in .agents/fw.env must set up its own SDK environment.
     if: ${{ vars.FW_BUILD_ENABLED == 'true' }}

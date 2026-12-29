@@ -1,6 +1,6 @@
 # Documents public headers only and fails on any undocumented public symbol.
 # Run from the repository root: mkdir -p build/docs && doxygen Doxyfile
-# Add vendor SDK, generated and third-party folders to EXCLUDE during fw-plan. EXCLUDE is relative to
+# Add vendor SDK, generated and third-party folders to EXCLUDE during fw-start. EXCLUDE is relative to
 # this folder; EXCLUDE_PATTERNS matches absolute paths and could exclude the whole project.
 
 PROJECT_NAME           = "firmware"
@@ -22,6 +22,9 @@ WARN_IF_UNDOCUMENTED   = YES
 WARN_IF_DOC_ERROR      = YES
 WARN_NO_PARAMDOC       = YES
 WARN_AS_ERROR          = FAIL_ON_WARNINGS
+
+# Off so that the gate does not depend on Graphviz being installed.
+HAVE_DOT               = NO
 
 GENERATE_HTML          = YES
 GENERATE_LATEX         = NO

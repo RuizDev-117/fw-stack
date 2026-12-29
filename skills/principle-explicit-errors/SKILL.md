@@ -9,7 +9,7 @@ description: Firmware error handling - every error code is checked, propagated o
   1. **Propagate:** return the error, mapped to the caller's error type.
   2. **Clean up and propagate:** one `cleanup:` label that releases in reverse order.
   3. **Ignore deliberately:** `(void)x; /* reason */`
-- Public functions returning errors carry `__attribute__((warn_unused_result))`. Add the SDK's error types to `bugprone-unused-return-value.CheckedReturnTypes` in `.clang-tidy` during `fw-plan`.
+- Public functions returning errors carry `__attribute__((warn_unused_result))`. Add the SDK's error types to `bugprone-unused-return-value.CheckedReturnTypes` in `.clang-tidy` during `fw-start`.
 - SDK macros or calls that abort the system on error: only where no recovery exists (early init). Never on runtime paths driven by external input. List them in `.agents/checks.conf` for the paths where they are forbidden.
 - Component init is all-or-nothing: on failure midway, undo what was initialised and return the error.
 - Map errors at layer boundaries: `platform/` converts SDK codes to the component's own `enum`; `app/` never sees SDK error types.

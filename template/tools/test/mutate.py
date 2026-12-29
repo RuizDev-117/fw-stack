@@ -6,7 +6,7 @@ off-by-one, deleted statement, inverted boolean return). The test suite must fai
 for every mutant. A mutant that SURVIVES marks behaviour that no test checks.
 
 Usage:
-  tools/test/mutate.py --src core/frame.c [--src core/other.c] \
+  tools/test/mutate.py --src core/module.c [--src core/other.c] \
       --build "cd test/host && cmake --build --preset host" \
       --test  "cd test/host && ctest --preset host" \
       [--min-score 80] [--timeout 120] [--max 0]

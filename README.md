@@ -1,69 +1,108 @@
 # fw-stack
 
-An engineering method for AI coding agents applied to production C/C++ firmware on any MCU, SDK or RTOS. It hardcodes no models and contains no hardware data: every chip and board fact comes from documents you provide.
+**You describe your hardware in one file. An AI agent turns it into production-grade C/C++ firmware, and scripts stop it when it cuts corners.**
 
-The agent plans before coding, writes simple code that is easy to maintain, tests on the host before touching hardware, attacks its own work with independent models, proves behaviour on the target, and does not report "done" without evidence. The rules that matter are enforced by scripts, not only written down.
+For embedded developers, on any MCU, SDK or RTOS. The kit contains no chip data and no example projects: everything it knows about your board comes from your brief and your documents.
 
-## How it is built
+## First start
 
-| Layer | What it is | Depends on the agent tool? |
-|---|---|---|
-| **Content** | `AGENTS.md` rules, 21 skills (`SKILL.md`, open Agent Skills format), spec templates, design principles | No: plain Markdown |
-| **Verification** | Gates, spec checker, mutation tester, host tests, git hooks, CI | No: bash, Python and CMake that run with or without an agent |
-| **Adapters** | The few files that tell a tool where the other two layers are | Yes, and nothing else does |
+You need a board (or its schematic), the SDK of your MCU, and [Claude Code](docs/harness/claude-code.md). Other agents work too: see [docs/harness/](docs/harness/README.md).
 
-**Primary harness: Claude Code.** Everything is native there: hooks block irreversible commands before they run, check every edited file and keep the agent working until the gate passes; panels run as native subagents, one per model seat. Codex, Cursor, OpenCode and Gemini CLI read the same rules and skills through their adapters, with git hooks and CI enforcing the gates. See [docs/harness/](docs/harness/README.md).
-
-## What you get
-
-- **Rules** (`AGENTS.md`): architecture layers, C/C++ production rules, simplicity limits, forbidden operations, definition of done.
-- **Skills**: a task router, project planning, a decision trail, host TDD, adversarial testing, target verification, multi-model review and design arena, simplification, release gate, and 9 design principles.
-- **Dynamic model roles**: skills request `review`, `break`, `judge`… and `.agents/models.toml` maps roles to whatever models you have, with vendor diversity and author exclusion. See [docs/MODEL-ROLES.md](docs/MODEL-ROLES.md).
-- **Cited hardware facts**: datasheets, schematics and SDK/RTOS/tool manuals go in `docs/reference/`; the agent cites them (`[DS1 §7.2]`) and asks when a fact is missing instead of recalling it. Project-specific guard and check rules live in `.agents/guard.conf` and `.agents/checks.conf`.
-- **Decision trail**: `show-me-your-work`, one TSV row per decision during long or unattended runs.
-- **Project definition**: spec templates for platform, pins, architecture, memory and CPU budgets, communication, reliability and verification, with a checker for pin conflicts, budgets, citations and requirement traceability.
-- **Verification**: host tests with ASan/UBSan, property tests, libFuzzer, coverage and mutation testing. See [docs/TESTING.md](docs/TESTING.md).
-- **A worked example** ([examples/frame-parser](examples/frame-parser)) that passes every layer, including the defects that mutation testing found in it.
-
-## Quick start (Claude Code)
+### 1. Install it in your project
 
 ```bash
 git clone https://github.com/RuizDev-117/fw-stack.git
-cd my-firmware-project
-../fw-stack/install.sh . --ci github          # --harness codex,cursor,opencode,gemini for others
+mkdir my-firmware && cd my-firmware && git init
+../fw-stack/install.sh .
 ```
-1. Put your datasheets, schematics and SDK/RTOS/tool manuals in `docs/reference/` and list them in `INDEX.md`.
-2. Run `claude` in the project, then `/fw-plan` to define the project.
-3. Every task: `fw-mode: <task>`.
 
-Full walkthrough: [docs/GUIDE.md](docs/GUIDE.md).
+<details><summary>Tools the checks use (Debian / Ubuntu)</summary>
 
-## Skills only
+```bash
+sudo apt install git python3 cmake ninja-build gcc clang libclang-rt-dev clang-tidy clang-format cppcheck doxygen
+pip install gcovr lizard        # inside a virtual environment, or with pipx
+```
+Python 3.11 or newer.
+</details>
 
-The skills follow the Agent Skills standard and live in `skills/`, so the `skills` CLI can install them into any supported agent:
+### 2. Fill in `brief.md`
+
+It is made of short tables: what the product does, MCU and SDK, power, **pins**, components, interfaces and what must happen when something fails. For example, the pin table:
+
+| Pin | Signal | Dir | Connects to | Pull | State at reset | Notes |
+|---|---|---|---|---|---|---|
+| *name in the datasheet* | *YOUR_SIGNAL* | *in / out / io* | *part and pin* | *up / down / none* | *level, and why it is safe* | |
+
+Write what you know. Leave `TODO` where you do not know yet, and write `none` where something does not apply. Put your schematic and datasheets in `docs/reference/`.
+
+**Prefer to talk?** Skip this step: the agent asks you and writes the brief.
+
+### 3. Run `/fw-start`
+
+```bash
+claude
+> /fw-start
+```
+
+1. It asks only for what is missing.
+2. It checks your brief against the schematic and datasheets, and tells you what does not match.
+3. It shows you a one-page summary. **Nothing is generated until you approve it.**
+4. It writes the design and a skeleton that builds: pins, safe boot sequence, first tested module.
+
+### 4. Build your firmware, one task at a time
+
+```
+fw-mode: driver for <component>, with evidence from the board
+fw-mode: implement REQ-SYS-001
+fw-mode: the device resets when <what you see>
+```
+
+The agent reads the brief and the datasheet, writes a test first, tries to break its own code, and shows you the real output. If the hardware changes, edit `brief.md` and run `/fw-start` again.
+
+## What happens without asking
+
+| When | What |
+|---|---|
+| A command would burn fuses, lock the chip or force-push | Blocked, if your tool's command is in `.agents/guard.conf` (`/fw-start` fills it from the manuals) |
+| A pin is used twice, reserved, or different in the code and the brief | Error |
+| A file is edited | Format, dynamic memory, unsafe functions, documentation |
+| The agent says it is done | Tests and static analysis must pass |
+| You commit / push | Changed files / everything, including the firmware build |
+
+## Commands
+
+| | |
+|---|---|
+| `/fw-start` | From brief to a project that builds |
+| `fw-mode: <task>` | Feature, driver, bug, refactor |
+| `/review-panel` | Review of your changes |
+| `/break-it` | Tests written to make the code fail |
+| `/verify-on-target` | Evidence from the board |
+| `/release-gate` | GO / NO-GO for production |
+| `tools/gates/gate.sh quick`, `full`, `release` | The same checks, without an agent |
+
+## How it is built
+
+| Layer | What it is | Tied to an agent? |
+|---|---|---|
+| Content | `brief.md`, `AGENTS.md`, 21 skills in the open Agent Skills format | No: Markdown |
+| Verification | Gates, brief checker, host tests with sanitizers, fuzzing, mutation testing, git hooks, CI | No: bash, Python, CMake |
+| Adapters | Files that tell each agent where the rest is | Yes. Claude Code is the primary one |
+
+No model is hardcoded: skills ask for a role (`review`, `break`, `judge`) and [you map roles to models](docs/MODEL-ROLES.md), or leave everything to the one you use.
+
+More: [guide](docs/GUIDE.md) · [testing](docs/TESTING.md) · [model roles](docs/MODEL-ROLES.md) · [agents](docs/harness/README.md) · [contributing](CONTRIBUTING.md)
+
+<details><summary>Install only the skills</summary>
 
 ```bash
 npx skills add RuizDev-117/fw-stack
 ```
-
-This installs the procedures and principles only. The gates, spec templates, checkers and host-test scaffold come with `install.sh`; skills that call them expect a project set up that way.
-
-## Repository layout
-
-```
-skills/        the skills (source of truth; installed into .agents/skills/)
-template/      project files: AGENTS.md, .agents config, tools, test/host, docs/spec, hooks, CI
-adapters/      harness glue: Claude Code (primary), Gemini CLI
-docs/          GUIDE, TESTING, MODEL-ROLES, harness/
-examples/      frame-parser: a verified example of every testing layer
-tests/         selftest.sh: installs the kit into scratch projects and checks it (run in CI)
-install.sh     installer
-```
+This brings the procedures, not the brief, the gates or the checkers they rely on. For those, use `install.sh`.
+</details>
 
 ## Credits
 
-The role-based model routing, playbook router, on-demand principles, decision trail (show-me-your-work), multi-model review, primary-harness-plus-adapters layout and "prove it on the real surface" ideas come from [pstack](https://github.com/cursor/plugins) by Lauren Tan ([@poteto](https://github.com/poteto)), MIT licensed. fw-stack is an independent project, not affiliated with Cursor or the author. Its content is written for embedded firmware.
-
-## License
+The router, role-based models, on-demand principles, decision trail and multi-model review follow ideas of [pstack](https://github.com/cursor/plugins) by Lauren Tan ([@poteto](https://github.com/poteto)), MIT licensed. fw-stack is independent, not affiliated with Cursor or the author. The brief-driven start and the firmware content are its own.
 
 [MIT](LICENSE) © 2026 Alejandro Martinez Ruiz

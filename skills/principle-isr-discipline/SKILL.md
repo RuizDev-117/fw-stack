@@ -23,5 +23,5 @@ static void on_edge_isr(void *arg)
 - Data shared with an ISR: `volatile` for visibility; critical section or atomics for read-modify-write.
 - If the platform disables code execution from external memory during flash operations, the ISR and everything it calls must live in RAM (check the reference manual and SDK docs; cite them).
 - SDK callbacks that run in interrupt context follow the same rules; the SDK documentation states which ones do.
-- Interrupt priorities are documented in `30-architecture.md`, including the RTOS port's limit for interrupts that call RTOS functions.
+- Interrupt priorities are documented in `architecture.md`, including the RTOS port's limit for interrupts that call RTOS functions.
 - Duration is measured, not assumed: debug GPIO around the ISR and a logic analyser, or the cycle counter.

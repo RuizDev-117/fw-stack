@@ -32,7 +32,7 @@ Do not log routine steps that change nothing ("opened file", "ran build, passed"
 - Plain language; one row, one decision.
 
 ## Durable decisions go to the spec
-The trail records how the work got somewhere. Anything that changes what the product *is* (pins, budgets, architecture, protocol, failure handling) must also be written into `docs/spec/`; the spec is the source of truth, and the trail row points to the section changed.
+The trail records how the work got somewhere. Anything that changes what the product *is* (pins, budgets, architecture, protocol, failure handling) must also be written into `brief.md` (developer's decision) or `docs/spec/` (design); the spec is the source of truth, and the trail row points to the section changed.
 
 ## Review
 At the end of the run, summarise the trail for the user: decisions taken, reverted approaches and why, open items. Offer to commit the log when the work will be reviewed later.

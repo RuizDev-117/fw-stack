@@ -7,7 +7,7 @@ fw-stack is written and tested for Claude Code first. Every capability the skill
 | Piece | File | Purpose |
 |---|---|---|
 | Rules | `CLAUDE.md` → `@AGENTS.md` | Claude Code loads `CLAUDE.md`; it imports the shared rules |
-| Skills | `.claude/skills` → `../.agents/skills` (symlink) | Skills load on demand; invoke explicitly with `/fw-mode`, `/fw-plan`, … |
+| Skills | `.claude/skills` → `../.agents/skills` (symlink) | Skills load on demand; invoke explicitly with `/fw-mode`, `/fw-start`, … |
 | Command guard | `.claude/settings.json` → `PreToolUse` (Bash) → `tools/gates/guard_command.sh` | Blocks force push, hard reset and every rule in `.agents/guard.conf` **before** the command runs |
 | Per-file checks | `PostToolUse` (Edit, Write, MultiEdit) → `tools/gates/check_file.sh` | Format, allocation, unsafe libc, Doxygen placement, rules in `.agents/checks.conf`, fed back to the agent at once |
 | Stop gate | `Stop` → `.claude/hooks/stop_gate.sh` → `gate.sh quick` | The agent cannot finish while host tests or lint fail; a second consecutive failure is handed to you |
@@ -29,7 +29,7 @@ Commit `.claude/agents/` so CI and teammates use the same seats. `roles.py sync-
 
 ```bash
 claude                     # in the project root
-/fw-plan                   # once, to define the project
+/fw-start                  # once, to turn brief.md into a project
 fw-mode: <task>            # every multi-step task
 /hooks                     # confirm the three hooks are active
 ```

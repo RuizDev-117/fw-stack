@@ -5,7 +5,7 @@
 #   --harness  comma-separated: claude,codex,cursor,gemini,opencode,all   (default: claude)
 #   --ci       github: install .github/workflows/fw-gate.yml
 #   --force    upgrade: overwrite the kit's own files (skills, tools, hooks, agent prompts).
-#              Project files (spec, reference, configuration, rules) are never overwritten.
+#              Project files (brief, spec, reference, configuration, rules) are never overwritten.
 #
 # Claude Code is the primary harness. Other harnesses use the same files through the
 # adapters described in docs/harness/.
@@ -111,12 +111,10 @@ cat <<EOF
 
 Installed: $copied files copied, $kept kept.
 
-Next (details in docs/GUIDE.md of the fw-stack repository):
-  1. Put your datasheets, schematics and SDK/RTOS/tool manuals in docs/reference/
-     and list them in docs/reference/INDEX.md.
-  2. Open Claude Code in the project and run /fw-plan: it fills docs/spec/,
-     .agents/fw.env, .agents/guard.conf and .agents/checks.conf from those documents.
-  3. Optional: /setup-models to map roles to the models you have, then
-     python3 tools/agents/roles.py sync-claude
-  4. Check: python3 tools/spec/check_spec.py && tools/gates/gate.sh quick
+Start here:
+  1. Open brief.md and fill in what you know about your hardware. Leave TODO for the rest.
+     Datasheets, schematic and manuals go in docs/reference/.
+  2. Run 'claude' in this project, then /fw-start: it asks for what is missing, checks the
+     brief against your documents and, once you approve it, generates a project that builds.
+  3. From then on, one task at a time: fw-mode: <task>
 EOF

@@ -1,5 +1,5 @@
 # Lints the scripts and runs tests/selftest.sh: installs the kit into scratch projects and
-# runs every gate, including the example's tests, fuzzing and mutation testing.
+# runs every gate, including tests, fuzzing and mutation testing of a minimal fixture.
 name: selftest
 
 on:

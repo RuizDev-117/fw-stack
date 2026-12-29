@@ -1,20 +1,23 @@
 #!/usr/bin/env python3
-"""Validates the firmware definition in docs/spec before and during development.
+"""Validates brief.md and the design derived from it in docs/spec.
 
 Checks:
-  pins.toml    duplicate pins and signals, reserved pins, strapping pins without
-               justification, outputs on input-only pins, outputs without boot state
+  brief.md     pins: duplicates, reserved pins, boot-mode pins without boot-ok, outputs on
+               input-only pins, outputs without a reset state; components: repeated bus
+               address; interfaces: signals that are not in the pin table
+  pins.h       platform/**/pins.h, when present, defines PIN_<SIGNAL> for every signal, with
+               the pin name of the brief on the same line, and nothing that is not in the brief
   budget.toml  flash/RAM totals within margin, stack margins, CPU load per core,
                rate-monotonic priority order of periodic tasks
-  *.md         every REQ-XXX-NNN defined in the spec is listed in 70-verification.md
-  citations    every [ID §section] in the spec and in .agents/*.conf names a document
-               listed in docs/reference/INDEX.md
+  requirements every REQ-XXX-NNN of the brief and docs/spec is listed in verification.md
+  citations    every [ID §section] in the brief, docs/spec, .agents/*.conf and the firmware
+               sources names a document of brief.md section 9
   rules        guard.conf and checks.conf lines are <regex><TAB><text> with a valid regex
-  --strict     also: no TODO left, all budget values measured, every host-tested
-               requirement has a test whose name contains its ID, [mcu].source set,
+  --strict     also: brief approved, no TODO left, all budget values measured, pin limits
+               cited, every host-tested requirement has a test whose name contains its ID,
                at least one irreversible-operation rule in .agents/guard.conf
 
-Usage: tools/spec/check_spec.py [--spec docs/spec] [--tests test] [--strict]
+Usage: tools/spec/check_spec.py [--brief brief.md] [--spec docs/spec] [--tests test] [--strict]
 Exit:  0 ok, 1 errors found, 2 missing files.
 """
 from __future__ import annotations
@@ -29,8 +32,10 @@ from pathlib import Path
 
 REQ = re.compile(r"\bREQ-[A-Z]+-\d{3}\b")
 CITATION = re.compile(r"\[([A-Za-z][A-Za-z0-9_-]*)\s+§")
-SPEC_FILES = ("00-product.md", "10-platform.md", "20-hardware.md", "30-architecture.md",
-              "40-resources.md", "50-communication.md", "60-reliability.md")
+DIRS = {"in", "out", "io", "analog", "power"}
+SOURCE_DIRS = ("core", "platform", "app")
+SECTIONS = ("Product", "Requirements", "Platform", "Power", "Pins", "Components", "Interfaces",
+            "Safe state", "Documents", "Limits and preferences")
 HOST_METHODS = {"unit", "property", "fuzz", "mutation"}
 
 
@@ -45,37 +50,118 @@ class Report:
         (self.errors if (strict_error and self.strict) else self.warnings).append(msg)
 
 
-def check_pins(path: Path, r: Report) -> None:
-    data = tomllib.loads(path.read_text())
-    mcu = data.get("mcu", {})
-    reserved, strapping, input_only = (set(mcu.get(k, [])) for k in ("reserved", "strapping", "input_only"))
+class Brief:
+    """brief.md as sections of tables. Rows are dicts keyed by column title."""
+
+    def __init__(self, path: Path) -> None:
+        raw = path.read_text()
+        self.text = re.sub(r"<!--.*?-->", lambda m: "\n" * m.group(0).count("\n"), raw, flags=re.S)
+        status = re.search(r"^Status:\s*(\w+)", self.text, re.M)
+        self.status = status.group(1).lower() if status else "missing"
+        self.sections = {re.sub(r"^\d+\.\s*", "", title.strip()): body for title, body in
+                         re.findall(r"^## (.+?)$(.*?)(?=^## |\Z)", self.text, re.M | re.S)}
+
+    def rows(self, section: str, first_column: str) -> list[dict[str, str]]:
+        """Filled rows of the table in `section` whose first column is `first_column`."""
+        header, out = None, []
+        for line in self.sections.get(section, "").splitlines():
+            if not line.strip().startswith("|"):
+                header = None
+                continue
+            cells = [c.strip().strip("`") for c in line.strip().strip("|").split("|")]
+            if header is None:
+                header = cells
+            elif header[0] == first_column and not set("".join(cells)) <= set("-: ") \
+                    and cells[0] not in {"", "TODO", "none"}:
+                out.append(dict(zip(header, cells + [""] * (len(header) - len(cells)))))
+        return out
+
+
+def names(cell: str) -> list[str]:
+    return [n.strip().strip("`") for n in cell.split(",") if n.strip() and n.strip() not in {"none", "TODO"}]
+
+
+def check_brief(b: Brief, r: Report) -> None:
+    for title in SECTIONS:
+        if title not in b.sections:
+            r.error(f"brief: section '{title}' not found; keep the headings of the template")
+    if b.status not in {"draft", "approved"}:
+        r.error("brief: needs a line 'Status: draft' or 'Status: approved'")
+    pending = {t: body.count("TODO") for t, body in b.sections.items() if "TODO" in body}
+    if pending:
+        r.warn("brief: TODO in " + ", ".join(f"{t} ({n})" for t, n in pending.items()), strict_error=True)
+    if b.status == "approved" and pending:
+        r.error("brief: approved but still has TODO; write `none` for what does not apply")
+    if b.status == "draft":
+        code = [d for d in SOURCE_DIRS if any(Path(d).rglob("*.c")) or any(Path(d).rglob("*.cpp"))]
+        r.warn("brief: status is draft" + (f", but {', '.join(code)} already has code" if code else ""),
+               strict_error=True)
+
+    limits = {row["Limit"].split(" ")[0].lower(): row for row in b.rows("Pins", "Limit")}
+    reserved, boot, input_only = (set(names(limits.get(k, {}).get("Pins", "")))
+                                  for k in ("reserved", "boot-mode", "input-only"))
+    for row in limits.values():
+        if names(row.get("Pins", "")) and not CITATION.search(row.get("Source", "")):
+            r.warn(f"pins: limit '{row['Limit']}' has no source", strict_error=True)
+
     by_pin, by_signal = defaultdict(list), defaultdict(list)
-    for p in data.get("pin", []):
-        name, sig, d = p.get("pin", "?"), p.get("signal", "?"), p.get("dir", "")
-        by_pin[name].append(p)
-        by_signal[sig].append(name)
-        if d not in {"in", "out", "io", "analog", "power"}:
-            r.error(f"pins: {name} ({sig}): dir '{d}' not in in|out|io|analog|power")
-        if name in reserved:
-            r.error(f"pins: {name} ({sig}) is reserved on {mcu.get('part', 'this MCU')}")
-        if name in strapping and not p.get("strapping_ok"):
-            r.error(f"pins: {name} ({sig}) is a strapping pin; add strapping_ok with the justification")
-        if name in input_only and d in {"out", "io"}:
-            r.error(f"pins: {name} ({sig}) is input-only but dir is '{d}'")
-        if d in {"out", "io"} and not p.get("boot_state"):
-            r.warn(f"pins: {name} ({sig}) drives an output but has no boot_state", strict_error=True)
-    for name, entries in by_pin.items():
-        if len(entries) > 1 and not all(e.get("shared") for e in entries):
-            r.error(f"pins: {name} assigned {len(entries)} times: "
-                    f"{', '.join(e.get('signal', '?') for e in entries)} (set shared = true if intended)")
+    for p in b.rows("Pins", "Pin"):
+        pin, sig, d, notes = p["Pin"], p.get("Signal", ""), p.get("Dir", ""), p.get("Notes", "")
+        by_pin[pin].append(p)
+        by_signal[sig].append(pin)
+        if not re.fullmatch(r"[A-Z][A-Z0-9_]*", sig):
+            r.error(f"pins: {pin}: signal '{sig}' must be UPPER_CASE; it becomes PIN_<SIGNAL>")
+        if d not in DIRS:
+            r.error(f"pins: {pin} ({sig}): dir '{d}' is not one of {', '.join(sorted(DIRS))}")
+        if pin in reserved:
+            r.error(f"pins: {pin} ({sig}) is reserved")
+        if pin in boot and "boot-ok:" not in notes:
+            r.error(f"pins: {pin} ({sig}) is sampled at reset; add 'boot-ok: <reason>' in Notes")
+        if pin in input_only and d in {"out", "io"}:
+            r.error(f"pins: {pin} ({sig}) is input-only but dir is '{d}'")
+        if d in {"out", "io"} and p.get("State at reset", "") in {"", "TODO", "none"}:
+            r.error(f"pins: {pin} ({sig}) drives a signal but has no state at reset")
+    for pin, rows in by_pin.items():
+        if len(rows) > 1 and not all("shared" in x.get("Notes", "") for x in rows):
+            r.error(f"pins: {pin} used {len(rows)} times: {', '.join(x['Signal'] for x in rows)} "
+                    f"(write 'shared' in Notes if intended)")
     for sig, pins in by_signal.items():
         if len(pins) > 1:
             r.error(f"pins: signal {sig} on several pins: {', '.join(pins)}")
-    if mcu.get("part", "TODO") == "TODO":
-        r.warn("pins: [mcu].part not set", strict_error=True)
-    if not mcu.get("source"):
-        r.warn("pins: [mcu].source empty: cite the datasheet and schematic the pin lists come from",
-               strict_error=True)
+
+    seen: dict[tuple[str, str], str] = {}
+    for c in b.rows("Components", "Ref"):
+        key = (c.get("Interface", "").lower(), c.get("Address / select", "").lower())
+        if key[1] in {"", "none", "todo"}:
+            continue
+        if key in seen:
+            r.error(f"components: {seen[key]} and {c['Ref']} share {c['Interface']} address {c['Address / select']}")
+        seen[key] = c["Ref"]
+    for i in b.rows("Interfaces", "Interface"):
+        for sig in names(i.get("Signals", "")):
+            if sig not in by_signal:
+                r.error(f"interfaces: {i['Interface']} uses signal {sig}, which is not in the pin table")
+
+    check_pins_header({s: p[0] for s, p in by_signal.items()}, b, r)
+
+
+def check_pins_header(signals: dict[str, str], b: Brief, r: Report) -> None:
+    dirs = {p.get("Signal"): p.get("Dir") for p in b.rows("Pins", "Pin")}
+    for header in Path("platform").rglob("pins.h"):
+        defined = {}
+        for line in header.read_text().splitlines():
+            m = re.match(r"\s*#\s*define\s+PIN_([A-Z0-9_]+)\b(.*)", line)
+            if m:
+                defined[m.group(1)] = m.group(2)
+        for sig, pin in signals.items():
+            lines = [v for k, v in defined.items() if k == sig or k.startswith(sig + "_")]
+            if not lines and dirs.get(sig) != "power":
+                r.error(f"pins.h: PIN_{sig} is missing ({pin} in the brief)")
+            elif lines and not any(re.search(rf"(?<!\w){re.escape(pin)}(?!\w)", v) for v in lines):
+                r.error(f"pins.h: PIN_{sig} does not name {pin}, the pin in the brief")
+        for name in defined:
+            if not any(name == s or name.startswith(s + "_") for s in signals):
+                r.error(f"pins.h: PIN_{name} is not in the brief")
 
 
 def check_budget(path: Path, r: Report) -> None:
@@ -119,12 +205,12 @@ def check_budget(path: Path, r: Report) -> None:
             pa, pb = a.get("priority", 0), b.get("priority", 0)
             if (pa < pb) if higher_is_higher else (pa > pb):
                 r.warn(f"budget: '{a['name']}' ({a['period_ms']} ms) has lower priority than "
-                       f"'{b['name']}' ({b['period_ms']} ms): not rate-monotonic; justify it in 30-architecture.md")
+                       f"'{b['name']}' ({b['period_ms']} ms): not rate-monotonic; justify it in architecture.md")
 
 
-def check_traceability(spec: Path, tests: Path, r: Report) -> None:
-    verification = spec / "70-verification.md"
-    defined: dict[str, str] = {}
+def check_traceability(brief: Brief, spec: Path, tests: Path, r: Report) -> None:
+    verification = spec / "verification.md"
+    defined = {req: "brief.md" for req in REQ.findall(brief.sections.get("Requirements", ""))}
     for md in sorted(spec.glob("*.md")):
         if md.name == verification.name:
             continue
@@ -141,9 +227,9 @@ def check_traceability(spec: Path, tests: Path, r: Report) -> None:
 
     for req, src in sorted(defined.items()):
         if req not in rows:
-            r.error(f"trace: {req} ({src}) missing from 70-verification.md")
+            r.error(f"trace: {req} ({src}) missing from verification.md")
     for req in sorted(set(rows) - set(defined)):
-        r.warn(f"trace: {req} in 70-verification.md is not defined in any spec file")
+        r.warn(f"trace: {req} in verification.md is not defined in the brief or the spec")
 
     if not r.strict:
         return
@@ -159,29 +245,17 @@ def check_traceability(spec: Path, tests: Path, r: Report) -> None:
                         f"has {req.replace('-', '_')} in its name")
 
 
-def reference_ids(index: Path) -> set[str]:
-    ids = set()
-    if index.is_file():
-        for line in re.sub(r"<!--.*?-->", "", index.read_text(), flags=re.S).splitlines():
-            cells = [c.strip() for c in line.strip().strip("|").split("|")]
-            if line.strip().startswith("|") and cells and re.fullmatch(r"[A-Za-z][A-Za-z0-9_-]*", cells[0]) \
-                    and cells[0] != "ID":
-                ids.add(cells[0])
-    return ids
-
-
-def check_sources(spec: Path, reference: Path, agents: Path, r: Report) -> None:
-    ids = reference_ids(reference / "INDEX.md")
-    if not (reference / "INDEX.md").is_file():
-        r.warn(f"sources: {reference}/INDEX.md missing; hardware facts have nowhere to come from",
-               strict_error=True)
+def check_sources(brief_path: Path, brief: Brief, spec: Path, agents: Path, r: Report) -> None:
+    ids = {row["ID"] for row in brief.rows("Documents", "ID")}
     files = sorted(spec.glob("*.md")) + sorted(spec.glob("*.toml")) + \
-        [p for p in (agents / "guard.conf", agents / "checks.conf") if p.is_file()]
-    for f in files:
-        for n, line in enumerate(f.read_text().splitlines(), start=1):
+        [p for p in (agents / "guard.conf", agents / "checks.conf") if p.is_file()] + \
+        [p for d in SOURCE_DIRS for p in sorted(Path(d).rglob("*")) if p.suffix in {".c", ".h", ".cpp", ".hpp", ".cc"}]
+    texts = [(brief_path.name, brief.text)] + [(str(f), f.read_text(errors="ignore")) for f in files]
+    for name, text in texts:
+        for n, line in enumerate(text.splitlines(), start=1):
             for cid in CITATION.findall(line):
                 if cid not in ids:
-                    r.error(f"sources: {f.name}:{n} cites [{cid} §...] but {cid} is not in INDEX.md")
+                    r.error(f"sources: {name}:{n} cites [{cid} §...], which is not in section 9 of the brief")
     for f in (agents / "guard.conf", agents / "checks.conf"):
         for n, line in enumerate(f.read_text().splitlines() if f.is_file() else [], start=1):
             if not line.strip() or line.startswith("#"):
@@ -201,30 +275,28 @@ def check_sources(spec: Path, reference: Path, agents: Path, r: Report) -> None:
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--brief", default="brief.md")
     ap.add_argument("--spec", default="docs/spec")
     ap.add_argument("--tests", default="test")
-    ap.add_argument("--reference", default="docs/reference")
     ap.add_argument("--agents", default=".agents")
     ap.add_argument("--strict", action="store_true", help="release mode: estimates and TODOs are errors")
     a = ap.parse_args()
-    spec, tests = Path(a.spec), Path(a.tests)
-
-    missing = [f for f in ("pins.toml", "budget.toml", "70-verification.md") if not (spec / f).is_file()]
+    brief_path, spec = Path(a.brief), Path(a.spec)
+    needed = [brief_path] + [spec / n for n in ("architecture.md", "budget.toml", "reliability.md", "verification.md")]
+    missing = [str(p) for p in needed if not p.is_file()]
     if missing:
-        print(f"check_spec: missing in {spec}: {', '.join(missing)}", file=sys.stderr)
+        print(f"check_spec: missing {', '.join(missing)}", file=sys.stderr)
         return 2
 
     r = Report(a.strict)
-    for name in SPEC_FILES:
-        if not (spec / name).is_file():
-            r.warn(f"spec: {name} missing")
-    for name, fn in (("pins.toml", check_pins), ("budget.toml", check_budget)):
-        try:
-            fn(spec / name, r)
-        except tomllib.TOMLDecodeError as e:
-            r.error(f"{name}: invalid TOML: {e}")
-    check_traceability(spec, tests, r)
-    check_sources(spec, Path(a.reference), Path(a.agents), r)
+    brief = Brief(brief_path)
+    check_brief(brief, r)
+    try:
+        check_budget(spec / "budget.toml", r)
+    except tomllib.TOMLDecodeError as e:
+        r.error(f"budget.toml: invalid TOML: {e}")
+    check_traceability(brief, spec, Path(a.tests), r)
+    check_sources(brief_path, brief, spec, Path(a.agents), r)
 
     for w in r.warnings:
         print(f"WARN  {w}")

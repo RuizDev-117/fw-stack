@@ -13,7 +13,7 @@
 - Skills request roles, never models.
 - Scripts are bash or Python 3.11 standard library only; they pass `shellcheck -S warning` / run with no third-party packages.
 - Every gate, checker or installer change adds a check to `tests/selftest.sh` that fails without it.
-- Example code follows the kit's own rules: `tests/selftest.sh` runs `gate.sh release` on it.
+- No example projects and no project data in the kit. `tests/fixtures/` holds the minimum code with placeholder values that the self-test needs; it is never installed.
 
 ## Process
 1. Open an issue with the problem and the proposal.

@@ -8,7 +8,7 @@ description: Test-driven development of hardware-independent firmware logic on t
 Parsers, protocol codecs, state machines, filters, controllers (PID), ring buffers, schedulers, configuration validation, unit conversions, time arithmetic. Anything that reads registers, depends on real timing or DMA goes to `verify-on-target`.
 
 ## Cycle
-1. **Red:** one test expressing one behaviour, named after its requirement (`test_REQ_COM_002_crc_error`). Run `cd test/host && cmake --build --preset host && ctest --preset host`; confirm it fails for the expected reason, not a compile error.
+1. **Red:** one test expressing one behaviour, named after its requirement (`test_REQ_SYS_001_<behaviour>`). Run `cd test/host && cmake --build --preset host && ctest --preset host`; confirm it fails for the expected reason, not a compile error.
 2. **Green:** the minimum code that passes.
 3. **Refactor** with the test green. Keep `principle-simplicity`.
 4. Repeat. Never write several tests ahead of the implementation.

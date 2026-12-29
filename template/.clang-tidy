@@ -30,6 +30,6 @@ CheckOptions:
     value: '5'
   - key: readability-function-size.NestingThreshold
     value: '3'
-# fw-plan adds the SDK's error types here, cited from docs/reference:
+# fw-start adds the SDK's error types here, cited from docs/reference:
 #  - key: bugprone-unused-return-value.CheckedReturnTypes
 #    value: '::<sdk_error_type>'

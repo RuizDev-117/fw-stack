@@ -8,7 +8,7 @@ description: Entry point for any firmware C/C++ task with more than one step - n
 
 | Type | Signal | Playbook |
 |---|---|---|
-| Plan | new project, new product revision, "define", "architecture" | P |
+| Start / plan | new project or board, schematic, brief, change of requirements or hardware | P |
 | Investigate | "how does…", "why does…" | A |
 | Bug | reset, hang, wrong value, intermittent failure | B |
 | Feature / driver | new peripheral, protocol, task, mode | C |
@@ -18,7 +18,7 @@ description: Entry point for any firmware C/C++ task with more than one step - n
 
 ## 2. Playbooks
 
-**P. Plan** → load `fw-plan`. No production code until `tools/spec/check_spec.py` passes.
+**P. Start / plan** → load `fw-start`. No production code while `brief.md` is not `Status: approved`.
 
 **A. Investigate** (read-only)
 1. Delegate reading to role `explore` when the area is large.
@@ -32,7 +32,7 @@ description: Entry point for any firmware C/C++ task with more than one step - n
 5. Add the input that triggered the bug to the fuzz corpus or property tests.
 
 **C. Feature / driver**
-1. Read the governing spec sections and the datasheet chapter. Note registers, timing, errata.
+1. Read the governing sections of `brief.md` and `docs/spec/`, and the datasheet chapter. Note registers, timing, errata.
 2. More than one reasonable design → `arena`. Write the chosen design into the spec section it governs.
 3. Pure logic in `core/` with `host-tdd`. Thin `platform/` layer over the SDK.
 4. Header documentation (`principle-doxygen-headers`).

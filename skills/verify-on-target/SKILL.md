@@ -33,7 +33,7 @@ Delegate execution to the `hw-verifier` subagent (Claude Code) or `roles.py run 
 
 ## 5. Minimum evidence
 - Full log in `.verify/<date>-<scenario>.log`.
-- No unexpected reset in the window: search for the crash and reset signatures listed in `docs/spec/60-reliability.md`.
+- No unexpected reset in the window: search for the crash and reset signatures listed in `docs/spec/reliability.md`.
 - Minimum free memory and stack margin of every task touched, using the RTOS facilities cited in the spec.
 - Timing: debug GPIO toggles + logic analyser, or the core's cycle counter per the reference manual.
 - Unexpected reset: decode the fault address with the toolchain's symbol tools against the exact image flashed.

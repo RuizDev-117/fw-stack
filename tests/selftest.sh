@@ -17,19 +17,10 @@ project() {  # project <name> [install args] : fresh git project with the kit in
   mkdir -p "$work/$1" && git -C "$work/$1" init -q
   "$kit/install.sh" "$work/$1" "${@:2}" >/dev/null && cd "$work/$1" || exit 1
 }
-add_example() {  # example code, tests, spec and rules over the installed template
-  cp -r "$kit"/examples/frame-parser/{core,test,docs,.agents} .
-  rm -f docs/spec/{00,10,20,30,40}-*.md   # the example only fills the spec files it demonstrates
-}
+add_fixture() { cp -r "$kit"/tests/fixtures/project/. .; }   # minimal code with placeholder values
 
 echo "== repository"
 cd "$kit" || exit 1
-for f in CMakeLists.txt CMakePresets.json cmake/warnings.cmake fuzz/run_fuzz.sh; do
-  expect "example scaffold matches template: $f" 0 cmp "template/test/host/$f" "examples/frame-parser/test/host/$f"
-done
-for f in .clang-tidy .clang-format; do
-  expect "example matches template: $f" 0 cmp "template/$f" "examples/frame-parser/$f"
-done
 for d in skills/*/; do
   name="$(basename "$d")"
   grep -qx "name: $name" "$d/SKILL.md" || { echo "FAIL  $d: name does not match folder"; fails=$((fails + 1)); }
@@ -37,7 +28,7 @@ done
 
 echo "== fresh project, before any code"
 project fresh --harness all --ci github
-expect "spec template is valid" 0 python3 tools/spec/check_spec.py
+expect "brief and spec templates are valid" 0 python3 tools/spec/check_spec.py
 expect "roles doctor" 0 python3 tools/agents/roles.py doctor
 expect "generated subagents are current" 0 python3 tools/agents/roles.py sync-claude --check
 expect "full gate passes" 0 tools/gates/gate.sh full
@@ -55,9 +46,9 @@ echo "== installer keeps project files"
 mkdir "$work/keep" && git -C "$work/keep" init -q && printf 'secret.key' >"$work/keep/.gitignore"
 "$kit/install.sh" "$work/keep" >/dev/null && cd "$work/keep" || exit 1
 expect "existing .gitignore line intact" 0 grep -qx secret.key .gitignore
-echo mine >docs/spec/00-product.md; echo old >tools/gates/gate.sh
+echo mine >brief.md; echo old >tools/gates/gate.sh
 "$kit/install.sh" "$work/keep" --force >/dev/null
-expect "--force keeps the spec" 0 grep -qx mine docs/spec/00-product.md
+expect "--force keeps the brief" 0 grep -qx mine brief.md
 expect "--force refreshes tools" 0 cmp tools/gates/gate.sh "$kit/template/tools/gates/gate.sh"
 
 echo "== guard"
@@ -73,10 +64,38 @@ expect "check_spec rejects rule without TAB" 1 python3 tools/spec/check_spec.py
 printf 'flash(tool\tbad\n' >.agents/guard.conf
 expect "invalid regex blocks instead of failing open" 2 guard "ls"
 
-echo "== example as an installed project"
-project example --ci github
-add_example
-mkdir platform
+echo "== brief checks"
+project brief
+add_fixture
+spec=(python3 tools/spec/check_spec.py)
+expect "complete brief passes strict" 0 "${spec[@]}" --strict
+wrong() {  # wrong <what> <sed expression> <file> <text the checker must report>
+  cp "$3" "$work/backup"; sed -i "$2" "$3"
+  if cmp -s "$3" "$work/backup"; then echo "FAIL  $1: the edit changed nothing"; fails=$((fails + 1)); return; fi
+  "${spec[@]}" >"$work/out" 2>&1
+  if grep -q "^ERROR.*$4" "$work/out"; then echo "ok    detects $1"
+  else echo "FAIL  does not detect $1"; cat "$work/out"; fails=$((fails + 1)); fi
+  cp "$work/backup" "$3"
+}
+wrong "a pin used twice" 's/^| P2 | LINK_RX/| P1 | LINK_RX/' brief.md "P1 used 2 times"
+wrong "a reserved pin" 's/^| P2 | LINK_RX/| P8 | LINK_RX/' brief.md "P8 (LINK_RX) is reserved"
+wrong "a boot-mode pin without reason" 's/^| P2 | LINK_RX/| P7 | LINK_RX/' brief.md "sampled at reset"
+wrong "an output on an input-only pin" 's/^| P3 | ACTUATOR/| P6 | ACTUATOR/' brief.md "input-only"
+wrong "an output without reset state" 's/low, actuator off \[SCH1 §1\]//' brief.md "no state at reset"
+wrong "a repeated bus address" 's/^| U2 | PART-B | link | none.*/| U2 | PART-B | bus | 0x10 | | |\n| U4 | PART-C | bus | 0x10 | | |/' brief.md "share bus address 0x10"
+wrong "an unknown signal" 's/LINK_TX, LINK_RX/LINK_TX, LINK_CTS/' brief.md "LINK_CTS"
+wrong "an unlisted document" 's/^| DS1 |/| DS9 |/' brief.md "DS1"
+wrong "a missing heading" 's/^## 5. Pins/## 5. Pinout/' brief.md "section 'Pins'"
+wrong "approval with TODO left" 's/| Out of scope | none/| Out of scope | TODO/' brief.md "approved but"
+wrong "pins.h that differs from the brief" 's/P3, out/P4, out/' platform/pins.h "does not name P3"
+wrong "a signal missing in pins.h" '/PIN_LINK_RX/d' platform/pins.h "PIN_LINK_RX is missing"
+wrong "a requirement without a test plan" '/^| REQ-SYS-002/d' docs/spec/verification.md "REQ-SYS-002"
+sed -i 's/^Status: approved/Status: draft/' brief.md
+expect "release refuses a draft brief" 1 "${spec[@]}" --strict
+
+echo "== project with code"
+project code --ci github
+add_fixture
 printf '#include "vendor_sdk.h"\n\nint gpio_on(void);\n\nint gpio_on(void)\n{\n    return sdk_set(1);\n}\n' >platform/gpio.c
 expect "platform/ code needing SDK headers passes lint" 0 tools/gates/gate.sh quick
 stop() { echo '{"stop_hook_active":false}' | CLAUDE_PROJECT_DIR="$PWD" .claude/hooks/stop_gate.sh; }
@@ -84,11 +103,11 @@ expect "stop hook allows finishing" 0 stop
 printf '/** @brief x */\nint bad(void) { return 0; }\n' >core/bad.c
 expect "stop hook refuses broken code" 2 stop
 rm core/bad.c
-cp core/frame.c "$work/frame.c"
-expect "killed mutation run" 124 timeout 5 python3 tools/test/mutate.py --src core/frame.c \
+cp core/hex.c "$work/hex.c"
+expect "killed mutation run" 124 timeout 5 python3 tools/test/mutate.py --src core/hex.c \
   --build "cd test/host && cmake --build --preset host" --test "cd test/host && ctest --preset host"
 sleep 1
-expect "sources restored after the kill" 0 cmp core/frame.c "$work/frame.c"
+expect "sources restored after the kill" 0 cmp core/hex.c "$work/hex.c"
 expect "release gate refuses a missing BUILD_CMD" 1 env GATE_SKIP="HOST_TEST LINT DOC COVERAGE FUZZ MUTATION" tools/gates/gate.sh release
 expect "release gate" 0 env GATE_SKIP=BUILD FUZZ_SECONDS="${FUZZ_SECONDS:-15}" tools/gates/gate.sh release
 sed 's/^/      /' "$work/out"

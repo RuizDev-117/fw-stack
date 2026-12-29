@@ -1,0 +1,18 @@
+[memory]
+flash_kb = 100
+ram_kb = 20
+margin_pct = 25
+[[memory.part]]
+name = "app"
+flash_kb = 40
+ram_kb = 5
+measured = true
+[cpu]
+max_load_pct = 70
+[[task]]
+name = "link"
+priority = 2
+stack_bytes = 2048
+stack_hwm_bytes = 900
+period_ms = 10
+wcet_us = 500

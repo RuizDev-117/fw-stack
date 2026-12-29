@@ -111,8 +111,9 @@ printf '/** @brief x */\nint bad(void) { return 0; }\n' >core/bad.c
 expect "stop hook refuses broken code" 2 stop
 rm core/bad.c
 cp core/hex.c "$work/hex.c"
+# The sleep keeps the run longer than the timeout on any machine, so the kill always lands mid-run.
 expect "killed mutation run" 124 timeout 5 python3 tools/test/mutate.py --src core/hex.c \
-  --build "cd test/host && cmake --build --preset host" --test "cd test/host && ctest --preset host"
+  --build "cd test/host && cmake --build --preset host" --test "sleep 1; cd test/host && ctest --preset host"
 sleep 1
 expect "sources restored after the kill" 0 cmp core/hex.c "$work/hex.c"
 sed -i "s/^Status: approved/Status: draft/" brief.md

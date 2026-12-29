@@ -8,6 +8,8 @@
 #   release  full + coverage + fuzz + mutation + strict spec  (before tagging a release)
 # Env:  GATE_SKIP="BUILD MUTATION" skips steps (e.g. CI jobs without the SDK).
 # Steps that need code skip while core/ or public headers do not exist yet; in release that is a failure.
+# An empty command is a failure: skip on purpose with GATE_SKIP, never by omission. Only BUILD_CMD may be
+# empty, until the SDK is known; not in release.
 # Exit: 0 all steps passed, 1 a step failed, 2 configuration error.
 set -uo pipefail
 
@@ -53,7 +55,7 @@ for step in "${steps[@]}"; do
   fi
   var="${step}_CMD"
   cmd="${!var:-}"
-  if [ -z "$cmd" ] && [ "$level" = release ]; then   # skip on purpose with GATE_SKIP, never by omission
+  if [ -z "$cmd" ] && { [ "$level" = release ] || [ "$step" != BUILD ]; }; then
     echo "$var is empty in .agents/fw.env" >"$logdir/${step,,}.log"
     printf '  %-12s FAIL (no %s)\n' "$step" "$var"; failed+=("$step")
     continue

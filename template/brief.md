@@ -48,7 +48,8 @@ One behaviour per row, testable: a number, a limit or a condition. ID: `REQ-<ARE
 | Sleep and wake-up sources | TODO | |
 
 ## 5. Pins
-Limits of this MCU and board. List pin names separated by commas.
+Limits of this MCU and board. List every pin, separated by commas, named as in the table below.
+No ranges or comments: `P1, P2, P3`, not `P1-P3`. Write `none` if a limit has no pins.
 
 | Limit | Pins | Source |
 |---|---|---|

@@ -130,9 +130,10 @@ What runs automatically:
 
 | Event | Claude Code | Git (all harnesses) | CI |
 |---|---|---|---|
-| Shell command | `guard_command.sh` blocks force push, hard reset and every rule in `guard.conf` | — | — |
+| Shell command | `guard_command.sh` blocks force push, hard reset, skipping the git hooks and every rule in `guard.conf` | — | — |
+| Edit to `tools/`, `.githooks/`, `.claude/` or `fw.env` | asks you first (`permissions.ask`) | — | — |
 | File edited | `check_file.sh`: format, allocation, unsafe libc, Doxygen in `.c`, every rule in `checks.conf` | — | — |
-| Agent says "done" | `gate.sh quick` must pass | — | — |
+| Agent says "done" | `gate.sh quick` must pass on the current files, committed or not | — | — |
 | Commit | — | `check_file.sh` on staged files; `check_spec.py` when the brief, the design, `pins.h` or a rules file changed | — |
 | Push | — | `gate.sh full` | `gate.sh ci`; the firmware build once you enable it; `gate.sh release` on `v*` tags |
 | Nightly | — | — | `gate.sh nightly`: long fuzzing, mutation testing |
@@ -222,6 +223,10 @@ cd fw-stack && git pull
 cd ../project-a && ../fw-stack/install.sh . --force
 ```
 
+`.claude/settings.json` is yours and is not overwritten: compare it with `adapters/claude/.claude/settings.json` after an update.
+
+The guard and the prompts stop ordinary shortcuts, not a determined bypass. CI on a protected branch is the check nobody can skip from this computer.
+
 **Two tasks in the same project.** Two agents in one folder overwrite each other's files. Give the second one a worktree, another folder of the same repository on its own branch. The kit must be committed first, or the new folder will not have it:
 
 ```bash
@@ -243,5 +248,5 @@ When the branch is merged: `git worktree remove ../project-a-uart`. Only one of 
 | Subagent seats do not match `models.toml` | `python3 tools/agents/roles.py sync-claude`; CI runs `sync-claude --check` |
 | Doxygen gate fails on vendor headers | add their folder to `EXCLUDE` in `Doxyfile` |
 | `<file>.mutbak` left in `core/` | a mutation run was killed hard; `mv <file>.mutbak <file>` |
-| Every command is blocked by the guard | a line in `guard.conf` is malformed; `check_spec.py` names it |
+| Every command is blocked by the guard | a line in `guard.conf` is malformed (`check_spec.py` names it), or `python3` is missing |
 | Mutation run reports "tests fail after restoring" | another process edited sources during the run; re-run on a clean tree |

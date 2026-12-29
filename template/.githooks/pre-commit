@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Fast checks on staged files. Bypass only with a reason: git commit --no-verify
+# Fast checks on staged files. Only the developer may bypass them, with a reason: git commit --no-verify
 set -uo pipefail
 root="$(git rev-parse --show-toplevel)"
 cd "$root" || exit 1
@@ -12,5 +12,5 @@ fi
 if printf '%s\n' "$staged" | grep -qE '^(brief\.md|docs/spec/|platform/.*pins\.h|\.agents/(guard|checks)\.conf)'; then
   python3 tools/spec/check_spec.py || status=1
 fi
-[ "$status" -ne 0 ] && echo "pre-commit: fix the issues above (or commit --no-verify with a reason)." >&2
+[ "$status" -ne 0 ] && echo "pre-commit: fix the issues above." >&2
 exit "$status"

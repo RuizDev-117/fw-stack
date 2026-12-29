@@ -2,7 +2,8 @@
 """Validates brief.md and the design derived from it in docs/spec.
 
 Checks:
-  brief.md     pins: duplicates, reserved pins, boot-mode pins without boot-ok, outputs on
+  brief.md     pins: cells that are not plain pin names (ranges, comments), missing limit rows,
+               duplicates, reserved pins, boot-mode pins without boot-ok, outputs on
                input-only pins, outputs without a reset state; components: repeated bus
                address; interfaces: signals that are not in the pin table
   pins.h       platform/**/pins.h, when present, defines PIN_<SIGNAL> for every signal, with
@@ -32,6 +33,8 @@ from pathlib import Path
 
 REQ = re.compile(r"\bREQ-[A-Z]+-\d{3}\b")
 CITATION = re.compile(r"\[([A-Za-z][A-Za-z0-9_-]*)\s+§")
+PIN_NAME = re.compile(r"\w+(\.\w+)*[+#-]?")   # P1, P0.13, D+; not a range, list or comment
+LIMITS = ("reserved", "boot-mode", "input-only")
 DIRS = {"in", "out", "io", "analog", "power"}
 SOURCE_DIRS = ("core", "platform", "app")
 SECTIONS = ("Product", "Requirements", "Platform", "Power", "Pins", "Components", "Interfaces",
@@ -81,6 +84,18 @@ def names(cell: str) -> list[str]:
     return [n.strip().strip("`") for n in cell.split(",") if n.strip() and n.strip() not in {"none", "TODO"}]
 
 
+def pin_id(name: str) -> str:
+    return name.casefold()   # p8 and P8 are the same pin
+
+
+def check_pin_names(where: str, pins: list[str], r: Report) -> None:
+    """A cell that cannot be read as pin names is an error: skipping it would approve a forbidden pin."""
+    for pin in pins:
+        if "TODO" not in pin and not PIN_NAME.fullmatch(pin):
+            r.error(f"pins: {where}: '{pin}' is not a pin name; list every pin, separated by commas, "
+                    f"without ranges or comments")
+
+
 def check_brief(b: Brief, r: Report) -> None:
     for title in SECTIONS:
         if title not in b.sections:
@@ -98,32 +113,36 @@ def check_brief(b: Brief, r: Report) -> None:
                strict_error=True)
 
     limits = {row["Limit"].split(" ")[0].lower(): row for row in b.rows("Pins", "Limit")}
-    reserved, boot, input_only = (set(names(limits.get(k, {}).get("Pins", "")))
-                                  for k in ("reserved", "boot-mode", "input-only"))
+    for key in LIMITS:
+        if "Pins" in b.sections and key not in limits:
+            r.error(f"pins: limit row '{key}' not found; keep the rows of the template and write `none`")
+    reserved, boot, input_only = ({pin_id(n) for n in names(limits.get(k, {}).get("Pins", ""))} for k in LIMITS)
     for row in limits.values():
+        check_pin_names(f"limit '{row['Limit']}'", names(row.get("Pins", "")), r)
         if names(row.get("Pins", "")) and not CITATION.search(row.get("Source", "")):
             r.warn(f"pins: limit '{row['Limit']}' has no source", strict_error=True)
 
     by_pin, by_signal = defaultdict(list), defaultdict(list)
     for p in b.rows("Pins", "Pin"):
         pin, sig, d, notes = p["Pin"], p.get("Signal", ""), p.get("Dir", ""), p.get("Notes", "")
-        by_pin[pin].append(p)
+        check_pin_names(f"signal {sig}", [pin], r)
+        by_pin[pin_id(pin)].append(p)
         by_signal[sig].append(pin)
         if not re.fullmatch(r"[A-Z][A-Z0-9_]*", sig):
             r.error(f"pins: {pin}: signal '{sig}' must be UPPER_CASE; it becomes PIN_<SIGNAL>")
         if d not in DIRS:
             r.error(f"pins: {pin} ({sig}): dir '{d}' is not one of {', '.join(sorted(DIRS))}")
-        if pin in reserved:
+        if pin_id(pin) in reserved:
             r.error(f"pins: {pin} ({sig}) is reserved")
-        if pin in boot and "boot-ok:" not in notes:
+        if pin_id(pin) in boot and "boot-ok:" not in notes:
             r.error(f"pins: {pin} ({sig}) is sampled at reset; add 'boot-ok: <reason>' in Notes")
-        if pin in input_only and d in {"out", "io"}:
+        if pin_id(pin) in input_only and d in {"out", "io"}:
             r.error(f"pins: {pin} ({sig}) is input-only but dir is '{d}'")
         if d in {"out", "io"} and p.get("State at reset", "") in {"", "TODO", "none"}:
             r.error(f"pins: {pin} ({sig}) drives a signal but has no state at reset")
-    for pin, rows in by_pin.items():
+    for rows in by_pin.values():
         if len(rows) > 1 and not all("shared" in x.get("Notes", "") for x in rows):
-            r.error(f"pins: {pin} used {len(rows)} times: {', '.join(x['Signal'] for x in rows)} "
+            r.error(f"pins: {rows[0]['Pin']} used {len(rows)} times: {', '.join(x['Signal'] for x in rows)} "
                     f"(write 'shared' in Notes if intended)")
     for sig, pins in by_signal.items():
         if len(pins) > 1:

@@ -62,6 +62,24 @@ expect "force push by refspec blocked" 2 guard "git push origin +main"
 expect "hard reset with global options blocked" 2 guard "git -C dir reset --hard"
 expect "normal command allowed" 0 guard "git push origin main"
 expect "branch name ending in -f allowed" 0 guard "git push -u origin fix-f"
+for bypass in "git push --no-verify" "git commit --no-verify -m x" "git commit -n -m x" "git commit -an -m x" \
+              "git merge --no-verify topic" "git config core.hooksPath /dev/null" "git config --unset core.hooksPath" \
+              "git -c core.hooksPath=/dev/null commit -m x" "GATE_SKIP='HOST_TEST LINT' git push" \
+              "export GATE_SKIP=LINT && git push"; do
+  expect "check bypass blocked: $bypass" 2 guard "$bypass"
+done
+for normal in "git commit -m 'explain --no-verify and -n'" "git push -n origin main" "git commit --amend --no-edit" \
+              "git config core.hooksPath .githooks" "git config --get core.hooksPath 2>/dev/null" \
+              "GATE_SKIP=BUILD tools/gates/gate.sh ci && git push" "git log -n 5"; do
+  expect "allowed: $normal" 0 guard "$normal"
+done
+hook() { printf '%s' "$1" | CLAUDE_PROJECT_DIR="$PWD" "${@:2}"; }
+expect "hook input: force push blocked" 2 hook '{"tool_input":{"command":"git push --force"}}' tools/gates/guard_command.sh
+expect "hook input: normal command allowed" 0 hook '{"tool_input":{"command":"ls"}}' tools/gates/guard_command.sh
+expect "unreadable hook input blocks" 2 hook 'not json' tools/gates/guard_command.sh
+mkdir "$work/nopython" && printf '#!/bin/sh\nexit 127\n' >"$work/nopython/python3" && chmod +x "$work/nopython/python3"
+expect "guard without python3 blocks" 2 hook '{"tool_input":{"command":"ls"}}' env PATH="$work/nopython:$PATH" tools/gates/guard_command.sh
+expect "file check without python3 reports" 2 hook '{"tool_input":{"file_path":"x.c"}}' env PATH="$work/nopython:$PATH" tools/gates/check_file.sh
 printf 'flashtool[^|;&]*burn\tfuse write\n' >.agents/guard.conf
 expect "project rule blocks" 2 guard "flashtool -p x burn KEY"
 expect "unrelated command allowed" 0 guard "flashtool write app.bin"
@@ -70,6 +88,17 @@ expect "rule without TAB blocks instead of failing open" 2 guard "ls"
 expect "check_spec rejects rule without TAB" 1 python3 tools/spec/check_spec.py
 printf 'flash(tool\tbad\n' >.agents/guard.conf
 expect "invalid regex blocks instead of failing open" 2 guard "ls"
+
+echo "== dynamic allocation"
+alloc() { printf '%s\n' "$1" >"$work/alloc.cpp"; CLAUDE_PROJECT_DIR="$work" tools/gates/check_file.sh "$work/alloc.cpp"; }
+for heap in 'int *p = new int;' 'Foo *f = new Foo(1);' 'Foo *f = new ns::Foo;' 'int *p = new int[4];' 'delete p;' \
+            'delete[] p;' 'auto f = std::make_unique<Foo>();' 'void *p = malloc(4);' "char c = '\"'; int *p = new int;"; do
+  expect "heap use found: $heap" 2 alloc "$heap"
+done
+for clean in '// a new frame; delete it later' '/* start a new frame */' 'log("new frame");' 'Foo(const Foo &) = delete;' \
+             '#include <new>' 'int renew = 1;' 'int *p = new int; /* NOLINT(alloc): init only */'; do
+  expect "not heap use: $clean" 0 alloc "$clean"
+done
 
 echo "== brief checks"
 project brief
@@ -86,6 +115,16 @@ wrong() {  # wrong <what> <sed expression> <file> <text the checker must report>
 }
 wrong "a pin used twice" 's/^| P2 | LINK_RX/| P1 | LINK_RX/' brief.md "P1 used 2 times"
 wrong "a reserved pin" 's/^| P2 | LINK_RX/| P8 | LINK_RX/' brief.md "P8 (LINK_RX) is reserved"
+limit() { wrong "reserved pins written as '$1'" "s/^\(| Reserved[^|]*|\)[^|]*|/\1 $1 |/" brief.md "$2"; }
+limit "P1-P8" "'P1-P8' is not a pin name"
+limit "P1–P8" "'P1–P8' is not a pin name"
+limit "P1..P8" "'P1..P8' is not a pin name"
+limit "P1 to P8" "'P1 to P8' is not a pin name"
+limit "P2 and P8" "'P2 and P8' is not a pin name"
+limit "P2 (flash)" "'P2 (flash)' is not a pin name"
+limit "p2" "P2 (LINK_RX) is reserved"
+wrong "a missing limit row" '/^| Reserved/d' brief.md "limit row 'reserved' not found"
+wrong "two pins in one row" 's/^| P2 | LINK_RX/| P2-P4 | LINK_RX/' brief.md "'P2-P4' is not a pin name"
 wrong "a boot-mode pin without reason" 's/^| P2 | LINK_RX/| P7 | LINK_RX/' brief.md "sampled at reset"
 wrong "an output on an input-only pin" 's/^| P3 | ACTUATOR/| P6 | ACTUATOR/' brief.md "input-only"
 wrong "an output without reset state" 's/low, actuator off \[SCH1 §1\]//' brief.md "no state at reset"
@@ -109,7 +148,17 @@ stop() { echo '{"stop_hook_active":false}' | CLAUDE_PROJECT_DIR="$PWD" .claude/h
 expect "stop hook allows finishing" 0 stop
 printf '/** @brief x */\nint bad(void) { return 0; }\n' >core/bad.c
 expect "stop hook refuses broken code" 2 stop
+git add -A && git -c user.name=t -c user.email=t@t commit -qm broken --no-verify
+expect "stop hook refuses broken code already committed" 2 stop
 rm core/bad.c
+expect "stop hook allows finishing after the fix" 0 stop
+rm -f .agents/gate-logs/host_test.log
+stop && expect "stop hook does not repeat a gate that passed" 1 test -e .agents/gate-logs/host_test.log
+cp .agents/fw.env "$work/fw.env"
+sed -i 's/^HOST_TEST_CMD=.*/HOST_TEST_CMD=""/' .agents/fw.env
+expect "gate refuses an empty test command" 1 tools/gates/gate.sh quick
+expect "stop hook refuses an empty test command" 2 stop
+cp "$work/fw.env" .agents/fw.env
 cp core/hex.c "$work/hex.c"
 # The sleep keeps the run longer than the timeout on any machine, so the kill always lands mid-run.
 expect "killed mutation run" 124 timeout 5 python3 tools/test/mutate.py --src core/hex.c \

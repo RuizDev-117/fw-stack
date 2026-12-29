@@ -75,9 +75,11 @@ Several boards connected, updates or two tasks at once: [guide, section 13](docs
 | When | What |
 |---|---|
 | A command would burn fuses, lock the chip or force-push | Blocked, if your tool's command is in `.agents/guard.conf` (`/fw-start` fills it from the manuals) |
+| A command would skip the checks (`--no-verify`, another `core.hooksPath`, `GATE_SKIP` on a push) | Blocked |
+| The agent wants to edit the gates, the hooks or the test commands | Claude Code asks you first |
 | A pin is used twice, reserved, or different in the code and the brief | Error |
 | A file is edited | Format, dynamic memory, unsafe functions, documentation |
-| The agent says it is done | Tests and static analysis must pass |
+| The agent says it is done | Tests and static analysis must pass, even if the code is already committed |
 | You commit / push | Changed files / everything, including the firmware build |
 
 ## Commands

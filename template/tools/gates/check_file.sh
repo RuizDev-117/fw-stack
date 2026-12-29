@@ -8,23 +8,42 @@ set -uo pipefail
 if [ "$#" -gt 0 ]; then
   files=("$@")
 else
-  mapfile -t files < <(python3 -c 'import json,sys; d=json.load(sys.stdin); print((d.get("tool_input") or d).get("file_path",""))' 2>/dev/null)
+  input="$(python3 -c 'import json,sys; d=json.load(sys.stdin); print((d.get("tool_input") or d).get("file_path",""))' 2>/dev/null)" \
+    || { echo "check_file: cannot read the hook input (is python3 installed?); the file was not checked." >&2; exit 2; }
+  mapfile -t files <<<"$input"
 fi
 root="${CLAUDE_PROJECT_DIR:-$(git rev-parse --show-toplevel 2>/dev/null || pwd)}"
 conf="$root/.agents/checks.conf"
+
+# Prints a file with comments and strings blanked, line numbers and NOLINT marks kept.
+code_only() {
+  python3 - "$1" <<'PY'
+import re, sys
+def blank(m):
+    t = m.group(0)
+    return ("/*NOLINT*/" if "NOLINT" in t else " ") + "\n" * t.count("\n")
+text = open(sys.argv[1], errors="replace").read()
+print(re.sub(r"""//[^\n]*|/\*.*?\*/|'(?:\\.|[^'\\\n])'|"(?:\\.|[^"\\\n])*\"""", blank, text, flags=re.S))
+PY
+}
 
 status=0
 for file in "${files[@]}"; do
   case "$file" in *.c|*.h|*.cpp|*.hpp|*.cc) ;; *) continue ;; esac
   [ -f "$file" ] || continue
   problems=""
-  lines_of() { grep -nE -- "$1" "$file" | grep -v 'NOLINT' | cut -d: -f1 | head -5 | tr '\n' ' '; }
+  numbers() { grep -v 'NOLINT' | cut -d: -f1 | head -5 | tr '\n' ' '; }
+  lines_of() { grep -nE -- "$1" "$file" | numbers; }
 
   if command -v clang-format >/dev/null && [ -f "$root/.clang-format" ]; then
     clang-format --dry-run --Werror "$file" >/dev/null 2>&1 || problems+="- Format: run clang-format -i $file"$'\n'
   fi
 
-  hits="$(lines_of '\b(malloc|calloc|realloc|free|new|delete)[[:space:]]*[(\[]')"
+  code="$(code_only "$file" 2>/dev/null)" || problems+="- Dynamic allocation not checked: python3 failed."$'\n'
+  alloc='\b(malloc|calloc|realloc|free|new|delete)[[:space:]]*[(\[]'       # calls, placement new, delete[]
+  alloc+='|\bnew[[:space:]]+[A-Za-z_:]|\bdelete[[:space:]]+[A-Za-z_*:]'    # new T, delete p; not "= delete;"
+  alloc+='|\bmake_(unique|shared)[[:space:]]*<'
+  hits="$(grep -nE -- "$alloc" <<<"$code" | numbers)"
   [ -n "$hits" ] && problems+="- Dynamic allocation (lines $hits): forbidden after init. If it runs only at init, mark /* NOLINT(alloc): <reason> */."$'\n'
 
   hits="$(lines_of '\b(gets|strcpy|strcat|sprintf|vsprintf|atoi|atol)[[:space:]]*\(')"

@@ -37,6 +37,7 @@ Long, autonomous or multi-phase work, and work the user reviews later, keeps a d
 ## Forbidden without explicit user confirmation
 - Any operation declared in `.agents/guard.conf` (one-time fuses, readout/debug protection, secure boot or encryption enablement, permanent locks, destructive full erase).
 - Force-pushing or rewriting shared history.
+- Skipping the checks: `--no-verify`, another `core.hooksPath`, `GATE_SKIP` on a commit or push.
 `tools/gates/guard_command.sh` blocks these. Do not work around it.
 
 ## Definition of done

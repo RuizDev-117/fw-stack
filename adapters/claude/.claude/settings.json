@@ -1,4 +1,12 @@
 {
+  "permissions": {
+    "ask": [
+      "Edit(/.agents/fw.env)",
+      "Edit(/.githooks/**)",
+      "Edit(/.claude/**)",
+      "Edit(/tools/**)"
+    ]
+  },
   "hooks": {
     "PreToolUse": [
       {

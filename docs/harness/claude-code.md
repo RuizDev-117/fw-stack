@@ -8,9 +8,10 @@ fw-stack is written and tested for Claude Code first. Every capability the skill
 |---|---|---|
 | Rules | `CLAUDE.md` → `@AGENTS.md` | Claude Code loads `CLAUDE.md`; it imports the shared rules |
 | Skills | `.claude/skills` → `../.agents/skills` (symlink) | Skills load on demand; invoke explicitly with `/fw-mode`, `/fw-start`, … |
-| Command guard | `.claude/settings.json` → `PreToolUse` (Bash) → `tools/gates/guard_command.sh` | Blocks force push, hard reset and every rule in `.agents/guard.conf` **before** the command runs |
+| Command guard | `.claude/settings.json` → `PreToolUse` (Bash) → `tools/gates/guard_command.sh` | Blocks force push, hard reset, skipping the git hooks and every rule in `.agents/guard.conf` **before** the command runs |
+| Protected files | `.claude/settings.json` → `permissions.ask` | Claude Code asks you before it edits the gates, the hooks or the commands in `fw.env` |
 | Per-file checks | `PostToolUse` (Edit, Write, MultiEdit) → `tools/gates/check_file.sh` | Format, allocation, unsafe libc, Doxygen placement, rules in `.agents/checks.conf`, fed back to the agent at once |
-| Stop gate | `Stop` → `.claude/hooks/stop_gate.sh` → `gate.sh quick` | The agent cannot finish while host tests or lint fail; a second consecutive failure is handed to you |
+| Stop gate | `Stop` → `.claude/hooks/stop_gate.sh` → `gate.sh quick` | The agent cannot finish while host tests or lint fail, even on committed code; a second consecutive failure is handed to you |
 | Subagents | `.claude/agents/*.md`, generated | One subagent per panel seat, each pinned to a model from `.agents/models.toml` |
 
 ## Subagents and roles

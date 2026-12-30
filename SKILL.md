@@ -9,6 +9,7 @@ This skill only installs the kit. The working skills (`fw-start`, `fw-mode` and 
 ## Install into a project
 
 1. Ask which directory is the firmware project root. If it does not exist, create it and run `git init` there once the user agrees.
+   If this skill's directory is inside that project (for example `<project>/.claude/skills/fw-stack`), stop: the installer links `.claude/skills` to the project's skills and cannot do it while the kit sits there. Ask the user to install this skill at user level instead (`npx skills add RuizDev-117/fw-stack -g`, or their agent's user-level skills directory), remove the copy from the project, and start again.
 2. Before running anything, tell the user what the installer writes to the project:
    - `brief.md`, `AGENTS.md`, `docs/spec/`, `docs/reference/`, `.clang-format`, `.clang-tidy`, `Doxyfile`
    - `.agents/` (skills, review agents, configuration) and `tools/` (gates, brief checker, mutation testing)

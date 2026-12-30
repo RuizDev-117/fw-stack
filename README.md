@@ -106,12 +106,12 @@ No model is hardcoded: skills ask for a role (`review`, `break`, `judge`) and [y
 
 More: [guide](docs/GUIDE.md) · [testing](docs/TESTING.md) · [model roles](docs/MODEL-ROLES.md) · [agents](docs/harness/README.md) · [contributing](CONTRIBUTING.md)
 
-<details><summary>Install only the skills</summary>
+<details><summary>Install with the skills CLI</summary>
 
 ```bash
-npx skills add RuizDev-117/fw-stack
+npx skills add RuizDev-117/fw-stack -g
 ```
-This brings the procedures, not the brief, the gates or the checkers they rely on. For those, use `install.sh`.
+This installs fw-stack as one user-level skill. Then ask your agent to install fw-stack in your project: it runs `install.sh` for you. Use `-g`: a copy inside the project blocks the link from `.claude/skills` to the project's skills.
 </details>
 
 ## Credits
